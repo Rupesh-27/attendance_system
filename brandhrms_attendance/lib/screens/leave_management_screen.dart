@@ -1695,7 +1695,7 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _ApplyLeaveBottomSheet(
+      builder: (context) => ApplyLeaveBottomSheet(
         leaveTypes: _leaveTypes,
         balances: _balances,
         onApplied: () {
@@ -1768,22 +1768,35 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
 }
 
 // ==================== APPLY LEAVE BOTTOM SHEET ====================
-class _ApplyLeaveBottomSheet extends StatefulWidget {
+class ApplyLeaveBottomSheet extends StatefulWidget {
   final List<LeaveType> leaveTypes;
   final List<EmployeeLeaveBalance> balances;
   final VoidCallback onApplied;
+  final String? initialLeaveTypeId;
+  final DateTime? initialStartDate;
+  final DateTime? initialEndDate;
+  final bool? initialIsHalfDay;
+  final String? initialHalfDaySession;
+  final String? initialReason;
 
-  const _ApplyLeaveBottomSheet({
+  const ApplyLeaveBottomSheet({
+    super.key,
     required this.leaveTypes,
     required this.balances,
     required this.onApplied,
+    this.initialLeaveTypeId,
+    this.initialStartDate,
+    this.initialEndDate,
+    this.initialIsHalfDay,
+    this.initialHalfDaySession,
+    this.initialReason,
   });
 
   @override
-  State<_ApplyLeaveBottomSheet> createState() => _ApplyLeaveBottomSheetState();
+  State<ApplyLeaveBottomSheet> createState() => ApplyLeaveBottomSheetState();
 }
 
-class _ApplyLeaveBottomSheetState extends State<_ApplyLeaveBottomSheet> {
+class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
   static const Color primaryColor = Color(0xFF0F9D8A);
 
   String? _selectedTypeId;
@@ -1903,7 +1916,34 @@ class _ApplyLeaveBottomSheetState extends State<_ApplyLeaveBottomSheet> {
   void initState() {
     super.initState();
     if (widget.leaveTypes.isNotEmpty) {
-      _selectedTypeId = widget.leaveTypes.first.id;
+      if (widget.initialLeaveTypeId != null &&
+          widget.leaveTypes.any((lt) => lt.id == widget.initialLeaveTypeId)) {
+        _selectedTypeId = widget.initialLeaveTypeId;
+      } else {
+        _selectedTypeId = widget.leaveTypes.first.id;
+      }
+    }
+    if (widget.initialStartDate != null) {
+      _startDate = widget.initialStartDate!;
+      _endDate = widget.initialEndDate ?? widget.initialStartDate!;
+      if (_endDate.isBefore(_startDate)) {
+        _endDate = _startDate;
+      }
+    }
+    if (widget.initialIsHalfDay == true) {
+      _isHalfDay = true;
+      _endDate = _startDate;
+      if (widget.initialHalfDaySession == 'SECOND_HALF') {
+        _halfDaySession = 'SECOND_HALF';
+      } else {
+        _halfDaySession = 'FIRST_HALF';
+      }
+    }
+    if (_isCasualLeave) {
+      _endDate = _startDate;
+    }
+    if (widget.initialReason != null && widget.initialReason!.trim().isNotEmpty) {
+      _reasonController.text = widget.initialReason!.trim();
     }
     _reasonController.addListener(_onReasonChanged);
   }

@@ -69,10 +69,22 @@ class BrandSideMenuDrawer extends StatelessWidget {
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
+                      horizontal: 10,
                       vertical: 12,
                     ),
                     children: [
+                      // Company Logo
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 16),
+                          child: Image.asset(
+                            'assets/images/brandhr_logo.png',
+                            height: 48,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+
                       // 1. Primary Item: Profile Card (Light Logo Theme)
                       _buildProfileCard(
                         context,
@@ -92,12 +104,18 @@ class BrandSideMenuDrawer extends StatelessWidget {
         if (isEmbedded) {
           return Scaffold(
             backgroundColor: const Color(0xFFF8FAFC),
-            body: content,
+            body: Align(
+              alignment: Alignment.centerRight,
+              child: SizedBox(
+                width: MediaQuery.of(context).size.width * 0.50,
+                child: content,
+              ),
+            ),
           );
         }
 
         return Drawer(
-          width: MediaQuery.of(context).size.width * 0.88,
+          width: MediaQuery.of(context).size.width * 0.50,
           backgroundColor: const Color(0xFFF8FAFC),
           elevation: 16,
           child: content,

@@ -1,0 +1,1574 @@
+erDiagram
+    %% HRMS Portal Database Entity-Relationship Diagram
+    %% Database Engine: PostgreSQL 14
+
+    ask_hr_activities {
+        int8 id PK
+        int8 ask_hr_id
+        varchar employee_id
+        varchar action
+        text details
+        int8 actor_id
+        varchar actor_type
+        varchar actor_name
+        timestamptz created_at
+    }
+    ask_hr_admin_configs {
+        int8 id PK
+        timestamptz date
+        text recurring_days
+        text start_time
+        text end_time
+        int8 slot_duration
+        int8 max_slots
+        bool auto_email
+        text email_frequency
+        text email_time
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+        bool slot_reminder
+    }
+    ask_hr_email_logs {
+        int8 id PK
+        text type
+        timestamptz sent_at
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    ask_hrs {
+        int8 id PK
+        text employee_id
+        text employee_name
+        text department
+        text designation
+        text date
+        text priority
+        text from_time
+        text to_time
+        text reason
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+        text status
+        bool reminder_sent
+        bool hr_reminder_sent
+    }
+    attendance_cycles {
+        int4 id PK
+        int8 company_id FK
+        int8 branch_id FK
+        varchar cycle_type
+        int8 start_day
+        int8 end_day
+        int8 payroll_process_day
+        bool is_active
+        timestamp created_at
+        timestamp updated_at
+    }
+    attendance_device_employee_mapping {
+        int8 id PK
+        int8 company_id
+        int8 branch_id
+        varchar device_id
+        varchar device_user_id
+        varchar employee_id
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    attendance_devices {
+        int8 id PK
+        int8 company_id
+        int8 branch_id
+        varchar device_id
+        varchar device_name
+        varchar location
+        varchar status
+        varchar api_key_hash
+        timestamptz last_sync_at
+        timestamptz last_successful_sync_at
+        int8 last_received_log_id
+        text last_error
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    attendance_events {
+        int8 id PK
+        int8 attendance_id FK
+        text event_type
+        timestamptz event_time
+        timestamptz created_at
+        int8 company_id FK
+        int8 branch_id FK
+        text work_type
+        text login_source
+        text ip_address
+        text location
+    }
+    attendance_finalization_deductions {
+        int8 id PK
+        varchar employee_id FK
+        timestamp attendance_date
+        varchar exception
+        numeric days
+        varchar leave_type
+        int8 leave_grant_id FK
+        text reason
+        timestamp created_at
+        timestamp updated_at
+    }
+    attendance_logs {
+        int8 id PK
+        text employee_id
+        text employee_name
+        int8 company_id FK
+        int8 branch_id FK
+        text attendance_date
+        text first_in
+        text last_out
+        text late_in
+        text early_out
+        text total_work_hrs
+        text break_hrs
+        text actual_work_hrs
+        text work_hrs_in_shift
+        text shortfall_hrs
+        text excess_hrs
+        int8 shift_id FK
+        bool is_late
+        bool web_login
+        bool swipe
+        timestamptz created_at
+        timestamptz updated_at
+        bool is_early
+        int8 permission_flag
+        int8 half_day_leave_flag
+        int8 full_day_leave_flag
+        bool is_processed
+        text session1_first_in
+        text session1_last_out
+        text session2_first_in
+        text session2_last_out
+        text attendance_status
+        text leave_type_name
+        text latitude
+        text longitude
+        text city
+        text area
+        text country
+        text device
+        text os
+        text browser
+        text user_agent
+        text location_status
+        text work_type
+        text ip_address
+    }
+    attendance_punches {
+        int8 id PK
+        int8 company_id
+        int8 branch_id
+        varchar device_id
+        int8 device_log_id
+        varchar device_user_id
+        varchar employee_id
+        timestamptz punch_time
+        varchar direction
+        varchar external_id
+        varchar source
+        timestamptz created_at
+    }
+    attendance_sync_audit_logs {
+        int8 id PK
+        int8 company_id
+        varchar device_id
+        int8 batch_size
+        int8 accepted_count
+        int8 duplicate_count
+        int8 failed_count
+        varchar ip_address
+        varchar user_agent
+        timestamptz created_at
+    }
+    attendances {
+        int8 id PK
+        int8 company_id FK
+        int8 branch_id FK
+        int8 user_id FK
+        int8 shift_id FK
+        timestamptz date
+        timestamptz first_in
+        timestamptz last_out
+        int8 late_in
+        int8 early_out
+        int8 total_work_hrs
+        int8 break_hrs
+        int8 actual_work_hrs
+        int8 work_hrs_in_shift
+        int8 shortfall_hrs
+        int8 excess_hrs
+        bool web_login
+        bool swipe
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    basic_rehire_infos {
+        int8 id PK
+        text employee_no
+        text name
+        timestamptz date_of_birth
+        text aadhar_number
+        text gender
+        text reporting_manager
+        text status
+        timestamptz date_of_joining
+        text referred_by
+        int8 probation_period
+        timestamptz confirmation_date
+        text email
+        text mobile_number
+        text emergency_contact_name
+        text emergency_contact_no
+        text fathers_name
+        text spouse_name
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    branch_logins {
+        int8 id PK
+        int8 branch_id FK
+        int8 category_id FK
+        text email
+        text password
+        int8 role_id FK
+        bool is_active
+        timestamptz created_at
+        timestamptz updated_at
+        int8 company_id FK
+    }
+    branches {
+        int8 id PK
+        int8 company_id
+        varchar branch_name
+        varchar type
+        varchar address
+        varchar city
+        varchar state
+        varchar country
+        varchar zip_code
+        varchar admin_name
+        varchar admin_email
+        varchar admin_phone_no
+        varchar registration_number
+        text registration_date
+        varchar poc_name
+        varchar poc_email
+        varchar poc_phone
+        varchar official_email
+        varchar official_phone
+        varchar website_url
+        varchar industry_type
+        varchar business_hours
+        varchar time_zone
+        varchar language
+        varchar currency
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+    bulk_import_logs {
+        int8 id PK
+        int8 company_id
+        int8 user_id
+        varchar file_name
+        int8 total_rows
+        int8 valid_rows
+        int8 error_rows
+        int8 created_rows
+        int8 failed_rows
+        varchar status
+        text errors
+        timestamptz created_at
+    }
+    categories {
+        int8 id PK
+        varchar category_name
+        varchar category_code
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    companies {
+        int8 id PK
+        text name
+        text size
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    company_infos {
+        int8 id PK
+        int8 company_id FK
+        text name
+        text type
+        text address
+        text city
+        text state
+        text country
+        text official_email
+        text official_telephone
+        text registration_number
+        text registration_date
+        text ceo_name
+        text ceo_email
+        text ceo_phone
+        text point_of_contact_name
+        text point_of_contact_email
+        text point_of_contact_phone
+        text website_url
+        text industry_type
+        text business_hours
+        varchar time_zone
+        text language
+        text currency
+        bool is_approved
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+        text logo
+        int8 parent_company_id FK
+        text zip_code
+        varchar size
+        bool allow_restricted_holiday
+    }
+    company_policies {
+        int8 id PK
+        varchar title
+        text description
+        int8 category_id FK
+        varchar file_path
+        bool is_enabled
+        bool requires_acknowledgment
+        timestamptz effective_date
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+    countries {
+        int8 id PK
+        varchar name
+        int4 tel_code
+        bpchar code
+    }
+    ctc_templates {
+        int8 id PK
+        int8 company_id
+        varchar name
+        varchar type
+        int8 designation_id FK
+        int8 structure_id FK
+        numeric min_ctc
+        numeric max_ctc
+        bool is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    daily_quotes {
+        int8 id PK
+        text text
+        varchar author
+        timestamptz date
+        timestamptz created_at
+    }
+    departments {
+        int4 id PK
+        text name
+        int8 total_members
+        text status
+        timestamp created_at
+        timestamp updated_at
+        timestamptz deleted_at
+        varchar department_id
+        varchar manager_name
+        varchar manager_email
+        text manager_id
+        int8 branch_id FK
+        int8 company_id FK
+        int8 sub_company_id
+    }
+    designations {
+        int8 id PK
+        varchar name
+        varchar department_id
+        int8 total_members
+        varchar manager_name
+        text manager_id
+        varchar manager_email
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+        int8 company_id FK
+        int8 branch_id FK
+        int8 parent_designation_id FK
+    }
+    email_logs {
+        int8 id PK
+        varchar employee_id
+        varchar email_type
+        date sent_date
+        timestamptz created_at
+    }
+    email_otps {
+        int8 id PK
+        text email
+        int8 user_id
+        int8 category_id FK
+        text otp
+        timestamptz expires_at
+        timestamptz created_at
+    }
+    employee_addresses {
+        int8 id PK
+        text employee_id FK
+        text address_type
+        text street
+        text city
+        text state
+        text country
+        text pin_code
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_code_history {
+        int4 id PK
+        varchar employee_id FK
+        varchar old_code
+        varchar new_code
+        text reason
+        int8 changed_by FK
+        timestamptz created_at
+    }
+    employee_document_activities {
+        int8 id PK
+        int8 document_file_id
+        varchar employee_id
+        varchar action
+        text details
+        int8 actor_user_id
+        timestamptz created_at
+    }
+    employee_document_categories {
+        int8 id PK
+        varchar name
+        varchar description
+        int8 sort_order
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+    employee_document_files {
+        int8 id PK
+        varchar employee_id
+        int8 document_type_id FK
+        varchar document_name
+        varchar file_name
+        varchar file_path
+        int8 file_size
+        varchar mime_type
+        varchar status
+        int8 uploaded_by
+        int8 verified_by
+        timestamptz verified_at
+        varchar remarks
+        varchar rejection_reason
+        timestamptz issue_date
+        timestamptz expiry_date
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+    employee_document_types {
+        int8 id PK
+        int8 category_id FK
+        varchar name
+        bool required
+        int8 sort_order
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+    employee_documents {
+        int8 id PK
+        text employee_id FK
+        text resume_file_name
+        text resume_file_path
+        text pan_or_aadhaar_file_name
+        text pan_or_aadhaar_file_path
+        text educatuion_cert_file_name
+        text educatuion_cert_file_path
+        text experience_letter_file_name
+        text experience_letter_file_path
+        timestamptz created_at
+        timestamptz updated_at
+        text education_cert_file_name
+        text education_cert_file_path
+    }
+    employee_educations {
+        int8 id PK
+        text employee_id FK
+        text highest_qualification
+        text institute
+        text duration
+        int8 year_of_passing
+        text grade_percentage
+        text additional_certifications
+        text specialization
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_family_members {
+        int8 id PK
+        text employee_id FK
+        text name
+        text relation
+        timestamptz dob
+        text blood_group
+        text nationality
+        timestamptz created_at
+        timestamptz updated_at
+        text occupation
+        text phone_number
+        text relation_type
+        text gender
+    }
+    employee_insurance_enrollments {
+        int8 id PK
+        int8 employee_id
+        int8 company_id
+        int8 policy_type_id
+        varchar status
+        jsonb custom_data
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_monthly_summaries {
+        int8 id PK
+        text employee_id
+        int8 month
+        int8 year
+        numeric total_work_hrs
+        numeric total_actual_work_hrs
+        numeric total_break_hrs
+        numeric total_excess_hrs
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_number_series {
+        int4 id PK
+        varchar name
+        varchar prefix
+        int4 current_sequence
+        bool is_manual
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_off_boardings {
+        int8 id PK
+        text employee_no
+        text employee_name
+        text offboarding_type
+        text initiated_by_user
+        timestamptz effective_offboarding_date
+        text reporting_manager
+        text department
+        text designation
+        text reason_for_offboarding
+        text supporting_document
+        text notice_period_served
+        int8 notice_months
+        timestamptz notice_period_from_date
+        timestamptz notice_period_to_date
+        text rehire_eligibility
+        text rehire_remarks
+        text offboarding_status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_permissions {
+        int8 id PK
+        int8 company_id
+        int8 branch_id
+        text employee_id
+        int8 permission_type_id FK
+        int8 balance_hours_before
+        numeric balance_hours_after
+        int8 count_before
+        int8 count_after
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_personal_details {
+        int8 id PK
+        text employee_id FK
+        text gender
+        text blood_group
+        text marital_status
+        text place_of_birth
+        text religion
+        timestamptz date_of_birth
+        timestamptz marriage_date
+        text residential_status
+        text physically_challenged
+        text nationality
+        timestamptz created_at
+        timestamptz updated_at
+        int8 age
+        text height
+        text weight
+    }
+    employee_positions {
+        text employee_no
+        text division
+        text cost_center
+        text grade
+        text designation
+        text location
+        text department
+        text company
+        text web_sign_in
+        timestamptz created_at
+        timestamptz updated_at
+        int8 shift_id
+    }
+    employee_profiles {
+        int8 id PK
+        text employee_id
+        text first_name
+        text last_name
+        text location
+        text mobile_number
+        text company_email
+        text personal_email
+        text profile_photo
+        bool is_profile_complete
+        timestamptz created_at
+        timestamptz updated_at
+        timestamp deleted_at
+        int8 company_id FK
+        int8 created_by
+        text created_by_type
+        int8 branch_id FK
+        text nick_name
+        timestamptz wish_me_on
+        text biography
+        varchar linked_in
+        varchar git_hub
+        varchar status
+        bool is_off_boarded
+        text offboarded_type
+        text branch_location
+    }
+    employee_salaries {
+        int4 id PK
+        int8 employee_id
+        int8 company_id
+        int8 structure_id
+        int8 template_id
+        numeric annual_ctc
+        date effective_date
+        bool is_active
+        int8 revision_id
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_separations {
+        int8 id PK
+        text employee_no
+        text employee_name
+        text separation_type
+        text initiated_by_role
+        text initiated_by_user
+        timestamptz initiation_date
+        timestamptz effective_separation_date
+        text reporting_manager
+        text department
+        text designation
+        text reason_for_separation
+        text supporting_document
+        text notice_period_served
+        text rehire_eligibility
+        text rehire_remarks
+        text separation_status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employee_shifts {
+        int8 id PK
+        varchar shift_name
+        text from_time
+        text to_time
+        text week_off
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+        int8 grace_time
+        text morning_break_from
+        text morning_break_to
+        text lunch_break_from
+        text lunch_break_to
+        text evening_break_from
+        text evening_break_to
+        int8 company_id FK
+        int8 branch_id FK
+    }
+    employee_statutory_and_bank_details {
+        int8 id PK
+        text employee_id FK
+        text pf_number
+        text uan_number
+        text aadhar_number
+        text pan_number
+        text bank_name
+        text account_number
+        text ifsc_code
+        timestamptz created_at
+        timestamptz updated_at
+        text bank_branch
+        text account_type
+        text payment_type
+        timestamptz pf_join_date
+        bool is_existing_member_of_eps
+        bool allow_epf_excess_contribution
+        bool allow_eps_excess_contribution
+        text kyc_status
+        text kyc_document
+        text document_number
+        text name_in_document
+        text nominee_name
+        text nominee_relation
+        timestamptz nominee_dob
+        text nominee_share_percentage
+    }
+    employee_web_login_requests {
+        int8 id PK
+        text employee_id
+        text name
+        text department
+        text designation
+        timestamptz from_date
+        timestamptz to_date
+        text reason
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    employment_details {
+        int8 id PK
+        text employee_id FK
+        timestamptz joining_date
+        text employee_type
+        text reporting_to
+        timestamptz created_at
+        timestamptz updated_at
+        text work_location
+        text shift_type
+        text employee_status
+        int8 shift_id FK
+        int8 role_id
+        text department_id
+        text dept_manager_name
+        text desig_manager_name
+        int8 department_uni_id FK
+        int8 designation_id FK
+        text department_manager_name
+        text designation_manager_name
+        text previous_company
+        text previous_designation
+        timestamptz previous_from_date
+        timestamptz previous_to_date
+        text reason_for_leaving
+        varchar internship_company
+        varchar internship_designation
+        timestamptz internship_from_date
+        timestamptz internship_to_date
+        text internship_project
+    }
+    favorite_reports {
+        int8 id PK
+        int8 user_id
+        int8 report_id FK
+        timestamptz created_at
+        int8 company_id
+    }
+    favourite_menus {
+        int8 id PK
+        varchar name
+        varchar url
+        varchar location
+        bool status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    global_currencies {
+        int8 id PK
+        varchar code
+        varchar name
+        varchar symbol
+        varchar country
+        varchar locale
+        varchar decimal_separator
+        varchar group_separator
+        int8 max_decimals
+        bool is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    global_locales {
+        int8 id PK
+        varchar code
+        varchar label
+        varchar example
+        bool is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    holidays {
+        int8 id PK
+        varchar holiday_name
+        date from_date
+        date to_date
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+        int8 company_id
+        int8 branch_id
+        varchar day_name
+        varchar holiday_type
+        text description
+        varchar location
+    }
+    insurance_custom_fields {
+        int8 id PK
+        int8 policy_type_id FK
+        varchar field_name
+        varchar field_type
+        varchar placeholder
+        bool is_required
+        int8 sort_order
+        text options
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    insurance_policy_types {
+        int8 id PK
+        int8 company_id
+        varchar name
+        varchar code
+        varchar type
+        varchar provider
+        varchar policy_number
+        numeric coverage_amount
+        text description
+        varchar status
+        bool is_default
+        jsonb target_companies
+        jsonb target_branches
+        jsonb target_departments
+        varchar employment_type
+        numeric min_salary
+        int8 min_experience
+        varchar gender_scope
+        int8 age_min
+        int8 age_max
+        numeric company_contrib_pct
+        numeric employee_contrib_pct
+        varchar deduction_frequency
+        varchar renewal_frequency
+        jsonb notification_schedule
+        jsonb notification_recipients
+        jsonb predefined_fields
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    issued_letters {
+        int8 id PK
+        text employee_id
+        text template_name
+        text letter_content
+        varchar issued_by
+        int8 company_id FK
+        int8 branch_id FK
+        timestamp created_at
+        timestamp updated_at
+    }
+    leave_applications {
+        int8 id PK
+        text employee_id
+        int8 leave_type_id FK
+        timestamptz from_date
+        varchar from_session
+        timestamptz to_date
+        varchar to_session
+        text applying_to
+        text cc
+        text contact
+        text reason
+        text attach_file
+        varchar status
+        timestamptz cancelled_at
+        timestamptz created_at
+        timestamptz updated_at
+        numeric no_of_days
+        numeric comp_off_days
+        text cancel_reason
+        varchar applied_by
+        varchar leave_category
+        timestamp approved_at
+        varchar approved_by
+    }
+    leave_assigns {
+        text department
+        text designation
+        text gender
+        jsonb leave_type_and_counts
+        int8 id
+    }
+    leave_grants {
+        int8 id PK
+        int8 leave_type_id FK
+        text employee_id
+        timestamptz start_date
+        text start_session
+        timestamptz end_date
+        text end_session
+        numeric granted
+        numeric availed
+        numeric applied
+        numeric leave_deduction
+        numeric lapsed
+        numeric balance
+        timestamptz created_at
+        timestamptz updated_at
+        int8 year
+        text reason
+        text attach_file
+        timestamptz expire_date
+        numeric days
+        varchar transaction_type
+        varchar status
+    }
+    leaves {
+        int8 id PK
+        text leave_type
+        int8 leave_quota
+        text status
+        int8 remaining
+        int4 company_id
+        int4 branch_id
+    }
+    menus {
+        int4 id PK
+        varchar menu_name
+        int8 parent_id FK
+        bool is_active
+        int4 sort_order
+        timestamp created_at
+        timestamp updated_at
+        varchar display_name
+        varchar menu_key
+        varchar route_path
+        varchar icon_key
+        varchar menu_type
+        varchar employee_section
+        varchar employee_icon
+        varchar employee_tab_id
+        varchar employee_tab_label
+        varchar employee_tab_url
+        varchar employee_tab_menus
+    }
+    menus_bak_20260824 {
+        int4 id
+        varchar menu_name
+        int8 parent_id
+        bool is_active
+        int4 sort_order
+        timestamp created_at
+        timestamp updated_at
+        varchar display_name
+    }
+    monthly_attendance_summaries {
+        int8 id PK
+        text employee_id
+        int8 month
+        int8 year
+        numeric total_expected_hrs
+        numeric total_actual_hrs
+        int8 company_id FK
+        int8 branch_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    notification_attendances {
+        int8 id PK
+        int8 company_id FK
+        int8 sub_company_id
+        int8 branch_id FK
+        text employee_id
+        varchar title
+        text message
+        bool is_read
+        timestamptz created_at
+        timestamptz updated_at
+        varchar title_key
+        varchar message_key
+    }
+    notifications {
+        int8 id PK
+        text employee_id
+        varchar title
+        varchar reference_type
+        int8 reference_id
+        bool is_read
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    org_chart_audit_logs {
+        int4 id PK
+        int8 company_id
+        int8 actor_user_id
+        varchar action
+        text employee_ids
+        varchar manager_id
+        text details
+        timestamptz created_at
+    }
+    org_chart_version_nodes {
+        int4 id PK
+        int8 version_id FK
+        text employee_id
+        text reports_to_id FK
+        text designation_name
+        text department_name
+        text role_category
+        varchar action_type
+    }
+    org_chart_versions {
+        int4 id PK
+        varchar version_number
+        timestamptz effective_date
+        timestamptz review_date
+        timestamptz next_review_date
+        varchar status
+        text key_changes
+        text rejection_reason
+        bool is_live
+        int8 company_id
+        int8 branch_id
+        text approved_by_id FK
+        text document_owner_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    password_reset_tokens {
+        int8 id PK
+        text email
+        text token
+        timestamptz expires_at
+        timestamptz created_at
+        int8 category_id FK
+    }
+    password_set_up_tokens {
+        int8 id PK
+        text email
+        text token
+        timestamptz expires_at
+        timestamptz created_at
+        int8 company_id
+        int8 branch_id
+        text category
+        text category_id
+    }
+    payment_modes {
+        text employee_no
+        text payment_type
+        text bank_name
+        text bank_branch
+        text account_number
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    permission_applies {
+        int8 id PK
+        int8 company_id
+        int8 branch_id
+        text employee_id
+        int8 permission_type_id FK
+        time from_time
+        time to_time
+        text reason
+        text remarks
+        text apply_to_employee_id
+        text add_cc
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+        date date
+        text cancel_reason
+        timestamptz cancelled_at
+        text applied_by_employee_id
+        bool is_on_behalf
+        timestamp approved_at
+        varchar approved_by
+    }
+    permission_types {
+        int8 id PK
+        int8 company_id FK
+        int8 branch_id FK
+        varchar name
+        int8 max_count
+        int8 max_hours
+        timestamptz created_at
+        timestamptz updated_at
+        text status
+    }
+    policy_acknowledgments {
+        int8 id PK
+        int8 policy_id FK
+        int8 employee_id
+        timestamptz acknowledged_at
+    }
+    policy_categories {
+        int8 id PK
+        varchar name
+        text description
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+    regularization_types {
+        int8 id PK
+        int8 company_id FK
+        int8 branch_id FK
+        varchar reason
+        int8 max_count
+        int8 max_hours
+        text status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    regularizations {
+        int8 id PK
+        varchar employee_id
+        int8 company_id
+        int8 branch_id
+        varchar applying_to
+        text cc
+        int8 shift_id FK
+        timestamptz from_time
+        timestamptz to_time
+        text reason
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+        date date
+    }
+    report_histories {
+        int8 id PK
+        int8 report_id FK
+        int8 user_id
+        varchar report_name
+        varchar category
+        varchar output_type
+        text parameters
+        timestamptz generated_at
+        int8 company_id
+    }
+    report_metadata {
+        int8 id PK
+        varchar report_name
+        varchar category
+        text description
+        varchar icon
+    }
+    report_settings {
+        int8 id PK
+        varchar key
+        varchar value
+        varchar description
+        int8 company_id
+    }
+    reporting_structures {
+        int4 id PK
+        text employee_id FK
+        text reports_to_id FK
+        text role
+        int8 total_people
+    }
+    resignations {
+        int8 id PK
+        int8 company_id
+        int8 sub_company_id
+        int8 branch_id
+        text employee_id
+        text employee_name
+        text department
+        text designation
+        text reporting_to
+        date preferred_last_working_date
+        date confirm_last_working_date
+        text reason
+        text resignation_document
+        text manager_remarks
+        text hr_remarks
+        varchar status
+        timestamptz submitted_at
+        timestamptz approved_at
+        timestamptz rejected_at
+        text rejected_reason
+        bool is_withdrawn
+        timestamptz withdrawn_at
+        timestamptz created_at
+        timestamptz updated_at
+        date notice_period_end_date
+    }
+    role_menu_custom_order {
+        int8 id PK
+        int8 role_id FK
+        int8 menu_id FK
+        int4 custom_sort_order
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    role_menu_custom_orders {
+        int8 id PK
+        int8 role_id
+        int8 menu_id
+        int8 custom_sort_order
+    }
+    role_privileges {
+        int8 id PK
+        int8 role_id FK
+        int8 menu_id FK
+        bool can_read
+        bool can_write
+        bool can_delete
+        bool can_import
+        bool can_export
+        bool allow_all
+        int8 company_id FK
+        int8 branch_id FK
+        int8 vendor_id FK
+        bool can_edit
+    }
+    role_privileges_bak_20260824 {
+        int8 id
+        int8 role_id
+        int8 menu_id
+        bool can_read
+        bool can_write
+        bool can_delete
+        bool can_import
+        bool can_export
+        bool allow_all
+        int8 company_id
+        int8 branch_id
+        int8 vendor_id
+        bool can_edit
+    }
+    roles {
+        int8 id PK
+        varchar role_name
+        varchar system_key
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+        bool is_admin
+        varchar menu_view
+    }
+    salary_components {
+        int8 id PK
+        int8 company_id
+        varchar code
+        varchar name
+        varchar group
+        varchar calculation_strategy
+        varchar strategy_value
+        bool is_taxable
+        bool is_active
+        timestamptz created_at
+        timestamptz updated_at
+        bool is_system
+    }
+    salary_revisions {
+        int8 id PK
+        int8 employee_id
+        int8 company_id
+        varchar revision_type
+        numeric previous_ctc
+        numeric new_ctc
+        varchar hike_type
+        numeric hike_value
+        date effective_date
+        text reason
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+        int8 structure_id
+        int8 template_id
+        int8 approved_by
+        timestamptz approved_at
+        text remarks
+    }
+    salary_structure_components {
+        int8 id PK
+        int8 structure_id FK
+        int8 component_id FK
+        numeric percentage
+        numeric flat_amount
+        bool has_override
+        varchar calculation_strategy
+    }
+    salary_structures {
+        int8 id PK
+        int8 company_id
+        varchar name
+        varchar code
+        text description
+        date effective_date
+        bool is_active
+        bool is_default
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    save_templates {
+        int8 id PK
+        int8 company_id FK
+        int8 branch_id FK
+        text template_name
+        text template_type
+        text template_content
+        bool status
+        timestamp created_at
+        timestamp updated_at
+    }
+    sessions {
+        int8 id PK
+        text token
+        int8 user_id FK
+        int8 vendor_user_id FK
+        int8 branch_login_id FK
+        int8 category_id FK
+        timestamptz created_at
+        timestamptz expires_at
+        bool is_verified
+        int8 employee_login_id FK
+        int8 active_company_id FK
+    }
+    signatures {
+        int8 id PK
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+        text employee_id
+        text first_name
+        text last_name
+        text designation
+        text signature
+    }
+    statutory_infos {
+        text employee_no
+        text pan_number
+        text pf_number
+        text uan_number
+        text esi_number
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    user_crenditals {
+        int8 id PK
+        text first_name
+        text last_name
+        text email
+        text phone_number
+        text status
+        int8 company_id FK
+        text password
+        text login_url
+        timestamptz created_at
+        timestamptz updated_at
+        text login_id
+        int8 category_id FK
+        int8 role_id FK
+    }
+    user_favourite_menus {
+        int8 id PK
+        int8 user_id FK
+        int8 menu_id FK
+        bool starred
+        timestamptz created_at
+    }
+    users {
+        int8 id PK
+        text email
+        text employee_id
+        text password
+        text status
+        int8 role_id FK
+        int8 category_id FK
+        int8 company_id
+        timestamptz created_at
+        timestamptz updated_at
+        int8 branch_id FK
+        bool change_password
+        varchar language
+    }
+    vendor_users {
+        int8 id PK
+        text email
+        text password
+        int8 role_id FK
+        int8 category_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    web_login_access_activities {
+        int8 id PK
+        int8 web_login_access_id
+        varchar employee_id
+        varchar action
+        text details
+        int8 actor_id
+        varchar actor_type
+        varchar actor_name
+        timestamptz created_at
+    }
+    web_login_accesses {
+        int8 id PK
+        text employee_id FK
+        status_enum status
+        timestamptz effective_from
+        timestamptz effective_to
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+        working_type_enum working_type
+        text reason
+    }
+
+    %% Relationships
+    branches ||--|| branch_logins : "fk_branch_logins_branch"
+    companies ||--|| company_infos : "fk_company_infos_company"
+    branches ||--o{ attendance_cycles : "fk_attendance_cycle_branch"
+    company_infos ||--o{ attendance_cycles : "fk_attendance_cycle_company"
+    branches ||--o{ attendance_cycles : "fk_attendance_cycles_branch"
+    companies ||--o{ attendance_cycles : "fk_attendance_cycles_company"
+    branches ||--o{ attendance_events : "fk_attendance_events_branch"
+    companies ||--o{ attendance_events : "fk_attendance_events_company"
+    attendance_logs ||--o{ attendance_events : "fk_attendance_logs_attendance_events"
+    employee_profiles ||--o{ attendance_finalization_deductions : "fk_attendance_finalization_deduction_employee"
+    leave_grants ||--o{ attendance_finalization_deductions : "fk_attendance_finalization_deduction_grant"
+    branches ||--o{ attendance_logs : "fk_attendance_logs_branch"
+    companies ||--o{ attendance_logs : "fk_attendance_logs_company"
+    employee_shifts ||--o{ attendance_logs : "fk_attendance_logs_shift"
+    branches ||--o{ attendances : "fk_attendances_branch"
+    companies ||--o{ attendances : "fk_attendances_company"
+    employee_shifts ||--o{ attendances : "fk_attendances_shift"
+    users ||--o{ attendances : "fk_attendances_user"
+    categories ||--o{ branch_logins : "fk_branch_logins_category"
+    companies ||--o{ branch_logins : "fk_branch_logins_company"
+    roles ||--o{ branch_logins : "fk_branch_logins_role"
+    companies ||--o{ company_infos : "fk_parent_company"
+    policy_categories ||--o{ company_policies : "fk_company_policies_category"
+    designations ||--o{ ctc_templates : "fk_ctc_templates_designation"
+    salary_structures ||--o{ ctc_templates : "fk_ctc_templates_structure"
+    branches ||--o{ departments : "fk_departments_branch"
+    companies ||--o{ departments : "fk_departments_company"
+    branches ||--o{ designations : "fk_designations_branch"
+    designations ||--o{ designations : "fk_designations_child_designations"
+    companies ||--o{ designations : "fk_designations_company"
+    categories ||--o{ email_otps : "fk_email_otps_category"
+    employee_profiles ||--o{ employee_addresses : "fk_employee_profiles_employee_addresses"
+    users ||--o{ employee_code_history : "fk_employee_code_history_user"
+    employee_profiles ||--o{ employee_code_history : "fk_history_employee"
+    users ||--o{ employee_code_history : "fk_history_user"
+    employee_document_types ||--o{ employee_document_files : "fk_employee_document_files_document_type"
+    employee_document_categories ||--o{ employee_document_types : "fk_employee_document_types_category"
+    employee_profiles ||--o{ employee_documents : "fk_employee_profiles_employee_documents"
+    employee_profiles ||--o{ employee_educations : "fk_employee_profiles_employee_educations"
+    employee_profiles ||--o{ employee_family_members : "fk_employee_profiles_employee_family_members"
+    permission_types ||--o{ employee_permissions : "fk_employee_permissions_permission_type"
+    employee_profiles ||--o{ employee_personal_details : "fk_employee_personal_details_employee_profile"
+    employee_profiles ||--o{ employee_personal_details : "fk_employee_profiles_personal_details"
+    branches ||--o{ employee_profiles : "fk_employee_profiles_branch"
+    companies ||--o{ employee_profiles : "fk_employee_profiles_company"
+    branches ||--o{ employee_shifts : "fk_employee_shifts_branch"
+    companies ||--o{ employee_shifts : "fk_employee_shifts_company"
+    employee_profiles ||--o{ employee_statutory_and_bank_details : "fk_employee_profiles_employee_statutory_and_bank_details"
+    departments ||--o{ employment_details : "fk_department"
+    designations ||--o{ employment_details : "fk_designation"
+    employee_profiles ||--o{ employment_details : "fk_employee_profiles_employment_detail"
+    departments ||--o{ employment_details : "fk_employment_details_department"
+    designations ||--o{ employment_details : "fk_employment_details_designation"
+    employee_shifts ||--o{ employment_details : "fk_employment_details_shift"
+    report_metadata ||--o{ favorite_reports : "fk_favorite_reports_report"
+    insurance_policy_types ||--o{ insurance_custom_fields : "fk_insurance_policy_types_custom_fields"
+    branches ||--o{ issued_letters : "fk_issued_letters_branch"
+    companies ||--o{ issued_letters : "fk_issued_letters_company"
+    leaves ||--o{ leave_applications : "fk_leave_applications_leave_type"
+    leaves ||--o{ leave_grants : "fk_leave_grants_leave_type"
+    menus ||--o{ menus : "menus_parent_id_fkey"
+    branches ||--o{ monthly_attendance_summaries : "fk_monthly_attendance_summaries_branch"
+    companies ||--o{ monthly_attendance_summaries : "fk_monthly_attendance_summaries_company"
+    branches ||--o{ notification_attendances : "fk_notification_attendances_branch"
+    companies ||--o{ notification_attendances : "fk_notification_attendances_company"
+    employee_profiles ||--o{ org_chart_version_nodes : "fk_org_chart_version_nodes_reports_to_profile"
+    org_chart_versions ||--o{ org_chart_version_nodes : "fk_org_chart_versions_nodes"
+    org_chart_versions ||--o{ org_chart_version_nodes : "org_chart_version_nodes_version_id_fkey"
+    employee_profiles ||--o{ org_chart_versions : "fk_org_chart_versions_approved_by"
+    employee_profiles ||--o{ org_chart_versions : "fk_org_chart_versions_document_owner"
+    categories ||--o{ password_reset_tokens : "fk_password_reset_tokens_category"
+    permission_types ||--o{ permission_applies : "fk_permission_applies_permission_type"
+    branches ||--o{ permission_types : "fk_permission_types_branch"
+    companies ||--o{ permission_types : "fk_permission_types_company"
+    company_policies ||--o{ policy_acknowledgments : "fk_policy_acknowledgments_policy"
+    branches ||--o{ regularization_types : "fk_regularization_types_branch"
+    companies ||--o{ regularization_types : "fk_regularization_types_company"
+    employee_shifts ||--o{ regularizations : "fk_regularizations_shift"
+    report_metadata ||--o{ report_histories : "fk_report_histories_report"
+    employee_profiles ||--o{ reporting_structures : "fk_employee"
+    employee_profiles ||--o{ reporting_structures : "fk_reporting_structures_reports_to_profile"
+    employee_profiles ||--o{ reporting_structures : "fk_reports_to"
+    menus ||--o{ role_menu_custom_order : "role_menu_custom_order_menu_id_fkey"
+    roles ||--o{ role_menu_custom_order : "role_menu_custom_order_role_id_fkey"
+    branches ||--o{ role_privileges : "fk_role_privileges_branch"
+    companies ||--o{ role_privileges : "fk_role_privileges_company"
+    menus ||--o{ role_privileges : "fk_role_privileges_menu"
+    vendor_users ||--o{ role_privileges : "fk_role_privileges_vendor"
+    roles ||--o{ role_privileges : "fk_roles_role_privileges"
+    salary_components ||--o{ salary_structure_components : "fk_salary_structure_components_component"
+    salary_structures ||--o{ salary_structure_components : "fk_salary_structures_components"
+    branches ||--o{ save_templates : "fk_save_templates_branch"
+    companies ||--o{ save_templates : "fk_save_templates_company"
+    company_infos ||--o{ sessions : "fk_sessions_active_company"
+    branch_logins ||--o{ sessions : "fk_sessions_branch_login"
+    categories ||--o{ sessions : "fk_sessions_category"
+    users ||--o{ sessions : "fk_sessions_employee_login"
+    user_crenditals ||--o{ sessions : "fk_sessions_user"
+    vendor_users ||--o{ sessions : "fk_sessions_vendor_user"
+    categories ||--o{ user_crenditals : "fk_user_crenditals_category"
+    companies ||--o{ user_crenditals : "fk_user_crenditals_company"
+    roles ||--o{ user_crenditals : "fk_user_crenditals_role"
+    favourite_menus ||--o{ user_favourite_menus : "fk_user_favourite_menus_favourite_menu"
+    users ||--o{ user_favourite_menus : "fk_user_favourite_menus_user"
+    branches ||--o{ users : "fk_users_branch"
+    categories ||--o{ users : "fk_users_category"
+    roles ||--o{ users : "fk_users_role"
+    categories ||--o{ vendor_users : "fk_vendor_users_category"
+    roles ||--o{ vendor_users : "fk_vendor_users_role"
+    employee_profiles ||--o{ web_login_accesses : "fk_employee_profiles_web_login_access"

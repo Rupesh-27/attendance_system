@@ -12,3 +12,9 @@ attendance_backup.sql
 brandhrms_attendance/build/
 brandhrms_attendance/.dart_tool/
 *.zip
+
+# Python AI Service
+services/stt_service/venv/
+services/stt_service/__pycache__/
+*.pyc
+__pycache__/

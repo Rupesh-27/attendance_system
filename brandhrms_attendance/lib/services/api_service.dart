@@ -376,6 +376,7 @@ class ApiService {
   static EmployeeProfile? currentEmployee;
   static AssignedOffice? assignedOffice;
   static SystemSettings? systemSettings;
+  static VoidCallback? onLogoutCleanup;
 
   static bool get isLocationAttendanceRequired {
     if (currentEmployee != null && !currentEmployee!.locationAttendanceEnabled) {
@@ -1110,6 +1111,7 @@ class ApiService {
     authToken = null;
     currentEmployee = null;
     assignedOffice = null;
+    onLogoutCleanup?.call();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_prefTokenKey);

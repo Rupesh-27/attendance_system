@@ -11,6 +11,7 @@ import 'leave_management_screen.dart';
 import 'profile_screen.dart';
 import '../services/language_service.dart';
 import '../main.dart';
+import '../widgets/help_bot_sheet.dart';
 
 class TechQuote {
   final String text;
@@ -1180,6 +1181,55 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   final GlobalKey<LeaveManagementScreenState> _leaveKey =
       GlobalKey<LeaveManagementScreenState>();
 
+  double? _botX;
+  double? _botY;
+
+  void _openHelpBot(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => HelpBotSheet(
+        onLeaveApplied: () => _leaveKey.currentState?.refreshData(),
+      ),
+    );
+  }
+
+  Widget _buildDraggableBotIcon() {
+    return Material(
+      color: Colors.transparent,
+      elevation: 6,
+      shape: const CircleBorder(),
+      shadowColor: const Color(0x330F9D8A),
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0F9D8A),
+              Color(0xFF0B7E6F),
+            ],
+          ),
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F9D8A).withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Text('🤖', style: TextStyle(fontSize: 26)),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1189,14 +1239,40 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           key: _scaffoldKey,
           endDrawer: const BrandSideMenuDrawer(),
           backgroundColor: const Color(0xFFF5F7F9),
-          body: IndexedStack(
-            index: _selectedTabIndex,
-            children: [
-              _buildDashboardPage(context),
-              AttendanceHistoryScreen(key: _historyKey),
-              LeaveManagementScreen(key: _leaveKey),
-              const ProfileScreen(),
-            ],
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              _botX ??= constraints.maxWidth - 72;
+              _botY ??= constraints.maxHeight - 150;
+              return Stack(
+                children: [
+                  IndexedStack(
+                    index: _selectedTabIndex,
+                    children: [
+                      _buildDashboardPage(context),
+                      AttendanceHistoryScreen(key: _historyKey),
+                      LeaveManagementScreen(key: _leaveKey),
+                      const ProfileScreen(),
+                    ],
+                  ),
+                  Positioned(
+                    left: _botX,
+                    top: _botY,
+                    child: GestureDetector(
+                      onPanUpdate: (details) {
+                        setState(() {
+                          _botX = (_botX! + details.delta.dx)
+                              .clamp(10.0, constraints.maxWidth - 66.0);
+                          _botY = (_botY! + details.delta.dy)
+                              .clamp(16.0, constraints.maxHeight - 74.0);
+                        });
+                      },
+                      onTap: () => _openHelpBot(context),
+                      child: _buildDraggableBotIcon(),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTabIndex,
