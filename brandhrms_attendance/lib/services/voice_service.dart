@@ -30,9 +30,9 @@ class VoiceService {
   String? _currentRecordingPath;
 
   // Production Railway cloud AI service:
-  // static String sttServerUrl = 'https://attendancesystem-production-d852bcf4.up.railway.app';
+  static String sttServerUrl = 'https://attendancesystem-production-d852bcf4.up.railway.app';
   // Local testing (use with `adb reverse tcp:8000 tcp:8000`):
-  static String sttServerUrl = 'http://127.0.0.1:8000';
+  // static String sttServerUrl = 'http://127.0.0.1:8000';
   /// Check & request microphone permission from the user
   Future<bool> hasPermission() async {
     return await _audioRecorder.hasPermission();
