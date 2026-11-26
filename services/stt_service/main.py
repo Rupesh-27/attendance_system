@@ -24,8 +24,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configuration: defaults to large-v3 for highest multilingual accuracy.
-MODEL_NAME = os.getenv("WHISPER_MODEL", "large-v3")
+# Configuration: defaults to small for fast, lightweight cloud deployment on Railway.
+MODEL_NAME = os.getenv("WHISPER_MODEL", "small")
 DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
 
