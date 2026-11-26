@@ -17,6 +17,7 @@ class AiChatResponse {
   final String? reason;
   final bool requiresAttachment;
   final String reply;
+  final String? detectedLanguage;
   final String? errorMessage;
 
   const AiChatResponse({
@@ -33,6 +34,7 @@ class AiChatResponse {
     this.reason,
     this.requiresAttachment = false,
     required this.reply,
+    this.detectedLanguage,
     this.errorMessage,
   });
 
@@ -51,6 +53,7 @@ class AiChatResponse {
       reason: json['reason'] as String?,
       requiresAttachment: json['requires_attachment'] == true,
       reply: (json['reply'] as String?)?.trim() ?? '',
+      detectedLanguage: json['detected_language'] as String?,
     );
   }
 }

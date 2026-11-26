@@ -3,6 +3,7 @@ import '../screens/leave_management_screen.dart';
 import '../services/ai_assistant_service.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
+import '../services/tts_service.dart';
 import '../services/voice_service.dart';
 
 class HelpBotSheet extends StatefulWidget {
@@ -30,10 +31,12 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
   bool _isRecording = false;
   bool _isTranscribing = false;
   bool _isThinking = false;
+  bool _lastInputWasVoice = false;
 
   @override
   void initState() {
     super.initState();
+    TtsService.instance.init();
     AiAssistantService.instance.ensureUserSession(ApiService.currentEmployee?.id);
     final lang = LanguageService.instance.currentCode;
     if (_messages.isEmpty) {
@@ -43,6 +46,10 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         'text': _getWelcomeMessage(lang),
         'time': _formatTime(DateTime.now()),
       });
+    } else if (_messages.length == 1 && _messages.first['sender'] == 'bot') {
+      // If user hasn't chatted yet, update welcome greeting to current language
+      _messages[0]['text'] = _getWelcomeMessage(lang);
+      _messages[0]['time'] = _formatTime(DateTime.now());
     } else {
       // Resuming existing conversation — jump straight to where the user left off
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,7 +64,19 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     _preloadHrContext();
   }
 
+  @override
+  void dispose() {
+    TtsService.instance.stop();
+    if (_isRecording) {
+      VoiceService.instance.cancelRecording();
+    }
+    _scrollController.dispose();
+    _textController.dispose();
+    super.dispose();
+  }
+
   void _resetConversation() {
+    TtsService.instance.stop();
     if (_isRecording) {
       VoiceService.instance.cancelRecording();
     }
@@ -97,6 +116,25 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     return '$h:$m';
   }
 
+  static String _getMonthName(int month, String lang) {
+    const en = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const de = [
+      'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
+      'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'
+    ];
+    const ta = [
+      'ஜனவரி', 'பிப்ரவரி', 'மார்ச்', 'ஏப்ரல்', 'மே', 'ஜூன்',
+      'ஜூலை', 'ஆகஸ்ட்', 'செப்டம்பர்', 'அக்டோபர்', 'நவம்பர்', 'டிசம்பர்'
+    ];
+    final idx = (month - 1).clamp(0, 11);
+    if (lang == 'de') return de[idx];
+    if (lang == 'ta') return ta[idx];
+    return en[idx];
+  }
+
   static String _formatDatePretty(DateTime dt) {
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -109,17 +147,31 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   }
 
+  String _getAssistantTitle(String lang) {
+    switch (lang) {
+      case 'de':
+        return 'BrandHR-Assistent';
+      case 'be':
+        return 'BrandHR-асістэнт';
+      case 'ta':
+        return 'BrandHR உதவியாளர்';
+      case 'en':
+      default:
+        return 'BrandHR Assistant';
+    }
+  }
+
   String _getWelcomeMessage(String lang) {
     switch (lang) {
       case 'de':
-        return 'Hallo! 👋 Ich bin Ihr BrandHR-Assistent (Qwen3.5 AI).\nTippen Sie auf das Mikrofon oder schreiben Sie Ihre Anfrage (z. B. „Ich brauche morgen 2 Tage Krankmeldung“ oder „Urlaubssaldo prüfen“).';
+        return 'Hallo! 👋 Ich bin Ihr BrandHR-Assistent.\nTippen Sie auf das Mikrofon oder schreiben Sie Ihre Anfrage (z. B. „Ich brauche morgen 2 Tage Krankmeldung“ oder „Urlaubssaldo prüfen“).';
       case 'be':
-        return 'Прывітанне! 👋 Я ваш асістэнт BrandHR (Qwen3.5 AI).\nНацісніце мікрафон або напішыце запыт (напрыклад: «Мне патрэбны 2 дні бальнічнага з заўтра» або «Праверыць баланс»).';
+        return 'Прывітанне! 👋 Я ваш асістэнт BrandHR.\nНацісніце мікрафон або напішыце запыт (напрыклад: «Мне патрэбны 2 дні бальнічнага з заўтра» або «Праверыць баланс»).';
       case 'ta':
-        return 'வணக்கம்! 👋 நான் உங்கள் BrandHR உதவியாளர் (Qwen3.5 AI).\nமைக்ரோஃபோனைத் தட்டிப் பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள் (எ.கா: "நாளை 2 நாள் மருத்துவ விடுப்பு வேண்டும்").';
+        return 'வணக்கம்! 👋 நான் உங்கள் BrandHR உதவியாளர்.\nமைக்ரோஃபோனைத் தட்டிப் பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள் (எ.கா: "நாளை 2 நாள் மருத்துவ விடுப்பு வேண்டும்").';
       case 'en':
       default:
-        return 'Hello! 👋 I am your BrandHR Assistant (powered by Qwen3.5 AI).\nSpeak or type your request — e.g. "I need 2 days sick leave from tomorrow for fever" or "Check my leave balance".';
+        return 'Hello! 👋 I am your BrandHR Assistant.\nSpeak or type your request — e.g. "I need 2 days sick leave from tomorrow for fever" or "Check my leave balance".';
     }
   }
 
@@ -134,6 +186,50 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
       case 'en':
       default:
         return 'Could not transcribe audio. Please make sure the AI server is running on port 8000.';
+    }
+  }
+
+  Future<LeaveApplication?> _findConflictingLeave(DateTime start, DateTime end) async {
+    try {
+      final apps = await ApiService.getMyLeaveApplications();
+      final rStart = DateTime(start.year, start.month, start.day);
+      final rEnd = DateTime(end.year, end.month, end.day);
+
+      for (final a in apps) {
+        final status = a.status.toUpperCase();
+        if (['PENDING', 'APPROVED', 'CANCELLATION_PENDING'].contains(status)) {
+          final aStart = DateTime(a.startDate.year, a.startDate.month, a.startDate.day);
+          final aEnd = DateTime(a.endDate.year, a.endDate.month, a.endDate.day);
+          if (!rEnd.isBefore(aStart) && !rStart.isAfter(aEnd)) {
+            return a;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  String _getOverlapConflictMessage(LeaveApplication conflict, String lang) {
+    final startStr = _formatDatePretty(conflict.startDate);
+    final endStr = _formatDatePretty(conflict.endDate);
+    final dateRangeStr = (conflict.startDate.year == conflict.endDate.year &&
+            conflict.startDate.month == conflict.endDate.month &&
+            conflict.startDate.day == conflict.endDate.day)
+        ? startStr
+        : '$startStr – $endStr';
+    final typeName = conflict.leaveTypeName;
+    final statusName = conflict.status.toUpperCase();
+
+    switch (lang) {
+      case 'de':
+        return '⚠️ Sie haben für diesen Zeitraum bereits einen aktiven Urlaubsantrag ($typeName, Status: $statusName für $dateRangeStr).\nBitte wählen Sie ein anderes Datum oder verwalten Sie Ihren Antrag unter „Meine Anträge“.';
+      case 'ta':
+        return '⚠️ நீங்கள் ஏற்கனவே $dateRangeStr தேதியில் விடுப்பு விண்ணப்பித்துள்ளீர்கள் ($typeName - $statusName).\nதயவுசெய்து வேறு தேதியைத் தேர்ந்தெடுக்கவும் அல்லது உங்கள் விண்ணப்பங்களைச் சரிபார்க்கவும்.';
+      case 'be':
+        return '⚠️ У вас ужо ёсць актыўная заяўка на гэтыя даты ($typeName, статус: $statusName на $dateRangeStr).\nКалі ласка, абярыце іншую дату або праверце свае заяўкі.';
+      case 'en':
+      default:
+        return '⚠️ You already have an active leave request covering these dates ($typeName – $statusName on $dateRangeStr).\nPlease choose a different date, or tap "My Requests" to view your existing application.';
     }
   }
 
@@ -154,14 +250,14 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
   String _getAiErrorMsg(String lang) {
     switch (lang) {
       case 'de':
-        return 'Der KI-Assistent (Qwen3.5) ist nicht erreichbar. Bitte prüfen Sie Ollama und run_server.bat.';
+        return 'Der KI-Assistent ist derzeit nicht erreichbar. Bitte überprüfen Sie den Dienst.';
       case 'be':
-        return 'AI-асістэнт (Qwen3.5) недаступны. Праверце Ollama і run_server.bat.';
+        return 'AI-асістэнт зараз недаступны. Калі ласка, праверце службу.';
       case 'ta':
-        return 'AI உதவியாளர் (Qwen3.5) கிடைக்கவில்லை. Ollama மற்றும் run_server.bat இயங்குவதைச் சரிபார்க்கவும்.';
+        return 'AI உதவியாளர் தற்போது கிடைக்கவில்லை. சேவையை சரிபார்க்கவும்.';
       case 'en':
       default:
-        return 'Could not reach Qwen3.5 AI on port 8000. Please make sure Ollama and run_server.bat are running.';
+        return 'Could not reach AI assistant server. Please make sure the service is running.';
     }
   }
 
@@ -182,28 +278,28 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
   String _getTranscribingText(String lang) {
     switch (lang) {
       case 'de':
-        return 'Sprache wird mit Whisper transkribiert...';
+        return 'Sprache wird transkribiert...';
       case 'be':
-        return 'Транскрыбаванне голасу з Whisper...';
+        return 'Транскрыбаванне голасу...';
       case 'ta':
         return 'குரல் உரையாக மாற்றப்படுகிறது...';
       case 'en':
       default:
-        return 'Transcribing voice with Whisper...';
+        return 'Transcribing voice...';
     }
   }
 
   String _getThinkingText(String lang) {
     switch (lang) {
       case 'de':
-        return 'Qwen3.5 AI verarbeitet Ihre Anfrage...';
+        return 'BrandHR-Assistent verarbeitet Ihre Anfrage...';
       case 'be':
-        return 'Qwen3.5 AI апрацоўвае ваш запыт...';
+        return 'BrandHR-асістэнт апрацоўвае ваш запыт...';
       case 'ta':
-        return 'Qwen3.5 AI உங்கள் கோரிக்கையைப் புரிந்துகொள்கிறது...';
+        return 'BrandHR உதவியாளர் சிந்திக்கிறது...';
       case 'en':
       default:
-        return 'Qwen3.5 AI is thinking...';
+        return 'BrandHR Assistant is thinking...';
     }
   }
 
@@ -233,6 +329,54 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     });
   }
 
+  void _speakIfVoiceTurn(String text, String lang) {
+    if (_lastInputWasVoice) {
+      TtsService.instance.speak(text, languageCode: lang);
+    }
+  }
+
+  bool _isQuickConfirmSubmit(String text) {
+    final t = text.trim().toLowerCase();
+
+    // If user is asking to check, verify, or holds off before submitting, DO NOT submit!
+    const inquiryCues = [
+      'check', 'verify', 'before', 'once again', 'what', 'which', 'wait', 'hold on',
+      'can you', 'could you', 'please check', 'tell me', 'show me',
+      'überprüfen', 'சரிபார்', 'சரிபார்க்க', 'சரி பார்க்க', 'правер'
+    ];
+    if (inquiryCues.any((c) => t.contains(c))) {
+      return false;
+    }
+
+    const cues = [
+      'submit now', 'submit it', 'yes submit', 'please submit',
+      'confirm and apply', 'confirm submit', 'confirm and submit',
+      'go ahead and submit', 'apply it', 'yes please submit',
+      'apply now', 'jetzt einreichen', 'bitte einreichen',
+      'bestätigen', 'absenden', 'சமர்ப்பி', 'சமர்ப்பிக்கவும்', 'உறுதிப்படுத்து',
+      'submit pannu', 'submit panni kudu', 'submit pannidunga', 'confirm pannu',
+      'aama submit', 'падаць заяўку', 'адправіць', 'пацвердзіць'
+    ];
+    return cues.any((c) => t.contains(c));
+  }
+
+  bool _isQuickVerifyDraft(String text) {
+    final t = text.trim().toLowerCase();
+    const cues = [
+      'what date', 'which date', 'what type', 'which leave', 'what leave',
+      'check date', 'check reason', 'what reason', 'what did you draft',
+      'verify details', 'verify my leave', 'what is the date', 'what is the reason',
+      'check details', 'verify that', 'can you check', 'check the leave',
+      'check the date', 'check the reason', 'check leave type', 'check duration',
+      'check the duration', 'verify the leave', 'verify leave', 'once again can you check',
+      'can you verify', 'welches datum', 'welche art', 'welcher grund', 'überprüfen',
+      'என்ன தேதி', 'என்ன விடுப்பு', 'என்ன காரணம்', 'சரிபார்', 'சரிபார்க்க', 'சரி பார்க்க',
+      'enna date', 'enna leave', 'enna reason', 'check pannu',
+      'якая дата', 'які від', 'якая прычына', 'правер'
+    ];
+    return cues.any((c) => t.contains(c));
+  }
+
   // ==================== VOICE RECORDING ====================
   Future<void> _handleMicTap() async {
     if (_isTranscribing || _isThinking) return;
@@ -257,10 +401,11 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         _isTranscribing = true;
       });
 
+      // If user selected a specific language (e.g. 'be', 'de', 'ta'), pass it as hint;
+      // if 'en', leave null so Faster-Whisper freely auto-detects whichever of the 4 languages is spoken.
       final lang = LanguageService.instance.currentCode;
-      final result = await VoiceService.instance.stopAndTranscribe(
-        languageCode: lang,
-      );
+      final sttLang = (lang != 'en') ? lang : null;
+      final result = await VoiceService.instance.stopAndTranscribe(languageCode: sttLang);
 
       if (!mounted) return;
       setState(() => _isTranscribing = false);
@@ -269,26 +414,51 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
           !result.noSpeech &&
           result.text != null &&
           result.text!.isNotEmpty) {
-        await _processUserMessage(result.text!);
+        _lastInputWasVoice = true;
+
+        String? effectiveSpokenLang = result.language;
+        // Guard: If Whisper acoustically tagged audio as 'ta', but the transcribed text has
+        // NO Tamil script and NO Tanglish words, keep it as 'en' (prevents English voice from misclassifying).
+        if (effectiveSpokenLang == 'ta') {
+          final textLower = result.text!.toLowerCase();
+          final hasTamilScript = RegExp(r'[\u0B80-\u0BFF]').hasMatch(result.text!);
+          const tanglishMarkers = [
+            'enakku', 'ippadi', 'katturiya', 'leavukku', 'venum', 'nandri', 'romba',
+            'varugai', 'karanam', 'viduppu', 'maruthuva', 'naalaikku', 'inraikku',
+            'enraikku', 'thevai', 'edukka', 'kodunga', 'thirumba', 'pannu', 'panni'
+          ];
+          final isTanglish = tanglishMarkers.any((m) => textLower.contains(m));
+          if (!hasTamilScript && !isTanglish) {
+            effectiveSpokenLang = 'en';
+          }
+        }
+
+        await _processUserMessage(result.text!, spokenLang: effectiveSpokenLang);
       } else if (result.noSpeech) {
+        _lastInputWasVoice = true;
+        final msg = _getNoSpeechMsg(lang);
         setState(() {
           _messages.add({
             'sender': 'bot',
             'type': 'text',
-            'text': _getNoSpeechMsg(lang),
+            'text': msg,
             'time': _formatTime(DateTime.now()),
           });
         });
+        _speakIfVoiceTurn(msg, lang);
         _scrollToBottom();
       } else {
+        _lastInputWasVoice = true;
+        final msg = _getTranscribeErrorMsg(lang);
         setState(() {
           _messages.add({
             'sender': 'bot',
             'type': 'text',
-            'text': _getTranscribeErrorMsg(lang),
+            'text': msg,
             'time': _formatTime(DateTime.now()),
           });
         });
+        _speakIfVoiceTurn(msg, lang);
         _scrollToBottom();
       }
     }
@@ -312,6 +482,7 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
 
   void _sendQuickAction(String actionText) {
     if (_isTranscribing || _isThinking) return;
+    _lastInputWasVoice = false;
     _processUserMessage(actionText);
   }
 
@@ -321,12 +492,13 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     if (text.isEmpty) return;
     _textController.clear();
     AiAssistantService.instance.savedDraftText = '';
+    _lastInputWasVoice = false;
     _processUserMessage(text);
   }
 
   // ==================== AI BRAIN ORCHESTRATION ====================
-  Future<void> _processUserMessage(String userText) async {
-    final lang = LanguageService.instance.currentCode;
+  Future<void> _processUserMessage(String userText, {String? spokenLang}) async {
+    final lang = spokenLang ?? LanguageService.instance.currentCode;
     setState(() {
       _messages.add({
         'sender': 'user',
@@ -337,6 +509,31 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
       _isThinking = true;
     });
     _scrollToBottom();
+
+    // Fast-path: Verify draft must be evaluated before submit confirmation!
+    if (_isQuickVerifyDraft(userText)) {
+      await _handleVerifyDraftIntent(
+        const AiChatResponse(
+          success: true,
+          intent: 'verify_draft',
+          reply: '',
+        ),
+        lang,
+      );
+      return;
+    }
+
+    if (_isQuickConfirmSubmit(userText)) {
+      await _handleConfirmSubmitIntent(
+        const AiChatResponse(
+          success: true,
+          intent: 'confirm_submit',
+          reply: '',
+        ),
+        lang,
+      );
+      return;
+    }
 
     // Ensure leave types & balances are loaded before sending to Qwen3.5
     if (_leaveTypes.isEmpty || _balances.isEmpty) {
@@ -353,16 +550,20 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
 
     if (!mounted) return;
 
+    final effectiveLang = aiResp.detectedLanguage ?? lang;
+
     if (!aiResp.success) {
+      final err = _getAiErrorMsg(effectiveLang);
       setState(() {
         _isThinking = false;
         _messages.add({
           'sender': 'bot',
           'type': 'text',
-          'text': _getAiErrorMsg(lang),
+          'text': err,
           'time': _formatTime(DateTime.now()),
         });
       });
+      _speakIfVoiceTurn(err, effectiveLang);
       _scrollToBottom();
       return;
     }
@@ -376,39 +577,72 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
       _chatHistory.removeRange(0, _chatHistory.length - 8);
     }
 
+    // Early Date-Conflict Validation: Warn at the very starting if the requested date is already booked!
+    if (aiResp.startDate != null &&
+        (aiResp.intent == 'apply_leave' || aiResp.intent == 'need_more_info')) {
+      final reqStart = DateTime.tryParse(aiResp.startDate!);
+      final reqEnd = DateTime.tryParse(aiResp.endDate ?? aiResp.startDate!) ?? reqStart;
+      if (reqStart != null && reqEnd != null) {
+        final conflict = await _findConflictingLeave(reqStart, reqEnd);
+        if (conflict != null) {
+          final conflictMsg = _getOverlapConflictMessage(conflict, effectiveLang);
+          setState(() {
+            _isThinking = false;
+            _messages.add({
+              'sender': 'bot',
+              'type': 'text',
+              'text': conflictMsg,
+              'time': _formatTime(DateTime.now()),
+            });
+          });
+          _speakIfVoiceTurn(conflictMsg, effectiveLang);
+          _scrollToBottom();
+          return;
+        }
+      }
+    }
+
     switch (aiResp.intent) {
       case 'check_balance':
-        await _handleCheckBalanceIntent(aiResp, lang);
+        await _handleCheckBalanceIntent(aiResp, effectiveLang);
         break;
       case 'leave_status':
-        await _handleLeaveStatusIntent(aiResp, lang);
+        await _handleLeaveStatusIntent(aiResp, effectiveLang);
         break;
       case 'today_attendance':
-        await _handleTodayAttendanceIntent(aiResp, lang);
+        await _handleTodayAttendanceIntent(aiResp, effectiveLang);
         break;
       case 'apply_leave':
-        await _handleApplyLeaveIntent(aiResp, lang);
+        await _handleApplyLeaveIntent(aiResp, effectiveLang);
         break;
       case 'update_draft':
-        await _handleUpdateDraftIntent(aiResp, lang);
+        await _handleUpdateDraftIntent(aiResp, effectiveLang);
         break;
       case 'withdraw_leave':
-        await _handleWithdrawLeaveIntent(aiResp, lang);
+        await _handleWithdrawLeaveIntent(aiResp, effectiveLang);
+        break;
+      case 'confirm_submit':
+        await _handleConfirmSubmitIntent(aiResp, effectiveLang);
+        break;
+      case 'verify_draft':
+        await _handleVerifyDraftIntent(aiResp, effectiveLang);
         break;
       case 'need_more_info':
       case 'general_help':
       default:
+        final replyText = aiResp.reply.isNotEmpty
+            ? aiResp.reply
+            : _getWelcomeMessage(effectiveLang);
         setState(() {
           _isThinking = false;
           _messages.add({
             'sender': 'bot',
             'type': 'text',
-            'text': aiResp.reply.isNotEmpty
-                ? aiResp.reply
-                : _getWelcomeMessage(lang),
+            'text': replyText,
             'time': _formatTime(DateTime.now()),
           });
         });
+        _speakIfVoiceTurn(replyText, effectiveLang);
         _scrollToBottom();
         break;
     }
@@ -417,6 +651,24 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
   Future<void> _handleCheckBalanceIntent(AiChatResponse aiResp, String lang) async {
     final freshBalances = await ApiService.getLeaveBalances();
     if (!mounted) return;
+
+    List<EmployeeLeaveBalance> displayBalances = freshBalances;
+    if (aiResp.leaveTypeId != null && aiResp.leaveTypeId!.isNotEmpty) {
+      final filtered = freshBalances.where((b) => b.leaveTypeId == aiResp.leaveTypeId).toList();
+      if (filtered.isNotEmpty) {
+        displayBalances = filtered;
+      }
+    } else if (aiResp.leaveType != null && aiResp.leaveType!.isNotEmpty) {
+      final ltLower = aiResp.leaveType!.toLowerCase();
+      final filtered = freshBalances.where((b) =>
+          b.leaveTypeName.toLowerCase().contains(ltLower) ||
+          ltLower.contains(b.leaveTypeName.toLowerCase()) ||
+          (b.leaveTypeCode != null && b.leaveTypeCode!.toLowerCase() == ltLower)).toList();
+      if (filtered.isNotEmpty) {
+        displayBalances = filtered;
+      }
+    }
+
     setState(() {
       _balances = freshBalances;
       _isThinking = false;
@@ -424,7 +676,46 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         'sender': 'bot',
         'type': 'balance_card',
         'text': aiResp.reply,
-        'balances': freshBalances,
+        'balances': displayBalances,
+        'allBalances': freshBalances,
+        'time': _formatTime(DateTime.now()),
+      });
+    });
+    _speakIfVoiceTurn(aiResp.reply, lang);
+    _scrollToBottom();
+  }
+
+  Future<void> _showExistingCasualLeaveCard(LeaveApplication? app) async {
+    final lang = LanguageService.instance.currentCode;
+    LeaveApplication? target = app;
+    if (target == null) {
+      final apps = await ApiService.getMyLeaveApplications();
+      try {
+        target = apps.firstWhere((a) =>
+            (a.leaveTypeCode == 'CL' ||
+                a.leaveTypeName.toLowerCase().contains('casual')) &&
+            ['PENDING', 'APPROVED', 'CANCELLATION_PENDING']
+                .contains(a.status.toUpperCase()));
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+
+    String intro;
+    if (lang == 'de') {
+      intro = 'Hier ist Ihr bestehender Casual Leave Antrag:';
+    } else if (lang == 'ta') {
+      intro = 'இதோ உங்கள் ஏற்கனவே விண்ணப்பித்த சாதாரண விடுப்பு (Casual Leave) விவரம்:';
+    } else {
+      intro = 'Here is your active Casual Leave application:';
+    }
+
+    setState(() {
+      _messages.add({
+        'sender': 'bot',
+        'type': 'status_card',
+        'text': intro,
+        'applications': target != null ? [target] : <LeaveApplication>[],
         'time': _formatTime(DateTime.now()),
       });
     });
@@ -444,6 +735,7 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         'time': _formatTime(DateTime.now()),
       });
     });
+    _speakIfVoiceTurn(aiResp.reply, lang);
     _scrollToBottom();
   }
 
@@ -459,21 +751,23 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         .toList();
 
     if (activeApps.isEmpty) {
+      final noAppsMsg = lang == 'de'
+          ? 'Sie haben derzeit keine ausstehenden oder genehmigten Urlaubsanträge zum Zurückziehen.'
+          : lang == 'ta'
+              ? 'திரும்பப் பெற உங்களிடம் நிலுவையிலுள்ள விடுப்பு விண்ணப்பங்கள் எதுவும் இல்லை.'
+              : lang == 'be'
+                  ? 'У вас няма актыўных заявак для адклікання.'
+                  : 'You do not have any pending or approved leave applications to withdraw.';
       setState(() {
         _isThinking = false;
         _messages.add({
           'sender': 'bot',
           'type': 'text',
-          'text': lang == 'de'
-              ? 'Sie haben derzeit keine ausstehenden oder genehmigten Urlaubsanträge zum Zurückziehen.'
-              : lang == 'ta'
-                  ? 'திரும்பப் பெற உங்களிடம் நிலுவையிலுள்ள விடுப்பு விண்ணப்பங்கள் எதுவும் இல்லை.'
-                  : lang == 'be'
-                      ? 'У вас няма актыўных заявак для адклікання.'
-                      : 'You do not have any pending or approved leave applications to withdraw.',
+          'text': noAppsMsg,
           'time': _formatTime(DateTime.now()),
         });
       });
+      _speakIfVoiceTurn(noAppsMsg, lang);
       _scrollToBottom();
       return;
     }
@@ -514,19 +808,26 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
       matchedApps = activeApps;
     }
 
+    final withdrawReply = aiResp.reply.isNotEmpty
+        ? aiResp.reply
+        : (lang == 'de'
+            ? 'Hier sind Ihre Anträge, die Sie zurückziehen können:'
+            : lang == 'ta'
+                ? 'திரும்பப் பெறக்கூடிய உங்கள் விடுப்பு விண்ணப்பங்கள்:'
+                : 'I found the following leave application to withdraw:');
+
     setState(() {
       _isThinking = false;
       _messages.add({
         'sender': 'bot',
         'type': 'withdraw_card',
-        'text': aiResp.reply.isNotEmpty
-            ? aiResp.reply
-            : 'I found the following leave application to withdraw:',
+        'text': withdrawReply,
         'applications': matchedApps,
         'withdrawnIds': <String>{},
         'time': _formatTime(DateTime.now()),
       });
     });
+    _speakIfVoiceTurn(withdrawReply, lang);
     _scrollToBottom();
   }
 
@@ -567,17 +868,20 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
       final updatedType = card['leaveTypeName'] ?? 'Leave';
       final updatedStart = card['startDate'] as DateTime?;
 
+      final updateReply = aiResp.reply.isNotEmpty
+          ? aiResp.reply
+          : 'Updated! I have changed your reason to: "$updatedReason". You can tap Submit Now.';
+
       setState(() {
         _isThinking = false;
         _messages.add({
           'sender': 'bot',
           'type': 'text',
-          'text': aiResp.reply.isNotEmpty
-              ? aiResp.reply
-              : 'Updated! I have changed your reason to: "$updatedReason". You can tap Submit Now.',
+          'text': updateReply,
           'time': _formatTime(DateTime.now()),
         });
       });
+      _speakIfVoiceTurn(updateReply, lang);
 
       _chatHistory.add({
         'role': 'assistant',
@@ -604,12 +908,19 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         'time': _formatTime(DateTime.now()),
       });
     });
+    _speakIfVoiceTurn(aiResp.reply, lang);
     _scrollToBottom();
   }
 
   Future<void> _handleApplyLeaveIntent(AiChatResponse aiResp, String lang) async {
-    // Refresh balances so we validate against live numbers
-    final freshBalances = await ApiService.getLeaveBalances();
+    // Refresh balances and existing applications so we validate against live numbers & monthly rules
+    final results = await Future.wait([
+      ApiService.getLeaveBalances(),
+      ApiService.getMyLeaveApplications(),
+    ]);
+    final freshBalances = results[0] as List<EmployeeLeaveBalance>;
+    final freshApps = results[1] as List<LeaveApplication>;
+
     if (freshBalances.isNotEmpty) {
       _balances = freshBalances;
     }
@@ -633,11 +944,59 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         );
       } catch (_) {}
     }
-    matchedType ??= _leaveTypes.isNotEmpty ? _leaveTypes.first : null;
 
-    // Resolve Dates
-    final startDate = DateTime.tryParse(aiResp.startDate ?? '') ??
-        DateTime.now().add(const Duration(days: 1));
+    // Strict Zero-Guess Guard: Ensure Leave Type, Start Date, and Reason are all explicitly provided
+    final startDate = DateTime.tryParse(aiResp.startDate ?? '');
+    final reason = (aiResp.reason != null && aiResp.reason!.trim().isNotEmpty)
+        ? aiResp.reason!.trim()
+        : null;
+
+    if (matchedType == null || startDate == null || reason == null) {
+      String promptReply = aiResp.reply.isNotEmpty ? aiResp.reply : '';
+      if (promptReply.isEmpty) {
+        if (matchedType == null && startDate == null) {
+          promptReply = lang == 'de'
+              ? 'Welche Urlaubsart, welches Datum und welchen Grund möchten Sie angeben?'
+              : lang == 'ta'
+                  ? 'எந்த வகை விடுப்பு, எந்த தேதி மற்றும் என்ன காரணத்திற்காக விண்ணப்பிக்க விரும்புகிறீர்கள்?'
+                  : 'Which leave type, start date, and reason would you like to apply for?';
+        } else if (startDate == null && reason == null) {
+          final tName = matchedType?.name ?? 'Leave';
+          promptReply = lang == 'de'
+              ? 'Für welches Datum und welchen Grund möchten Sie $tName beantragen?'
+              : lang == 'ta'
+                  ? '$tName விண்ணப்பிக்க எந்த தேதி மற்றும் என்ன காரணம்?'
+                  : 'Which date and reason do you need for your $tName?';
+        } else if (startDate == null) {
+          promptReply = lang == 'de'
+              ? 'Für welches Datum möchten Sie den Urlaub beantragen?'
+              : lang == 'ta'
+                  ? 'எந்த தேதியில் விடுப்பு எடுக்க விரும்புகிறீர்கள்?'
+                  : 'Which date do you need your leave for?';
+        } else {
+          promptReply = lang == 'de'
+              ? 'Was ist der Grund für Ihren Urlaub?'
+              : lang == 'ta'
+                  ? 'விடுப்புக்கான காரணம் என்ன?'
+                  : 'What is the reason for your leave?';
+        }
+      }
+
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': promptReply,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(promptReply, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    // Resolve End Date
     DateTime endDate = DateTime.tryParse(aiResp.endDate ?? '') ?? startDate;
     if (endDate.isBefore(startDate)) endDate = startDate;
 
@@ -672,16 +1031,43 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     final insufficientBalance =
         balance != null && totalDays > balance.remainingDays;
 
-    final reason = (aiResp.reason != null && aiResp.reason!.trim().isNotEmpty)
-        ? aiResp.reason!.trim()
-        : (isSick ? 'Medical / Sick Leave' : 'Personal Work');
+    // Monthly Casual Leave limit check: only 1 per calendar month allowed
+    LeaveApplication? existingCasualLeaveInMonth;
+    if (isCasual) {
+      for (final app in freshApps) {
+        final isCl = app.leaveTypeCode == 'CL' ||
+            app.leaveTypeName.toLowerCase().contains('casual');
+        final isSameMonth = app.startDate.year == startDate.year &&
+            app.startDate.month == startDate.month;
+        final isActive = ['PENDING', 'APPROVED', 'CANCELLATION_PENDING']
+            .contains(app.status.toUpperCase());
+        if (isCl && isSameMonth && isActive) {
+          existingCasualLeaveInMonth = app;
+          break;
+        }
+      }
+    }
+    final hasCasualInMonth = existingCasualLeaveInMonth != null;
+
+    String botReply = aiResp.reply;
+    if (hasCasualInMonth) {
+      final monthName = _getMonthName(startDate.month, lang);
+      final yearStr = startDate.year.toString();
+      if (lang == 'de') {
+        botReply = 'Sie haben für diesen Monat ($monthName $yearStr) bereits Casual Leave beantragt. Laut Unternehmensrichtlinie ist nur 1 Casual Leave pro Kalendermonat zulässig.';
+      } else if (lang == 'ta') {
+        botReply = 'இந்த மாதத்திற்கு ($monthName $yearStr) நீங்கள் ஏற்கனவே சாதாரண விடுப்பு (Casual Leave) விண்ணப்பித்துள்ளீர்கள். நிறுவன விதிகளின்படி ஒரு மாதத்திற்கு 1 முறை மட்டுமே அனுமதிக்கப்படும்.';
+      } else {
+        botReply = 'You have already applied for a Casual Leave for this month ($monthName $yearStr). Company policy allows only 1 Casual Leave per calendar month.';
+      }
+    }
 
     setState(() {
       _isThinking = false;
       _messages.add({
         'sender': 'bot',
         'type': 'leave_action_card',
-        'text': aiResp.reply,
+        'text': botReply,
         'leaveTypeId': matchedType?.id,
         'leaveTypeName': matchedType?.name ?? aiResp.leaveType ?? 'Leave',
         'remainingDays': balance?.remainingDays,
@@ -693,6 +1079,8 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
         'reason': reason,
         'requiresAttachment': requiresAttachment,
         'exceedsCasualRule': exceedsCasualRule,
+        'hasCasualInMonth': hasCasualInMonth,
+        'existingCasualLeave': existingCasualLeaveInMonth,
         'insufficientBalance': insufficientBalance,
         'isSubmitting': false,
         'isSubmitted': false,
@@ -704,11 +1092,274 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
             'Draft leave summary: ${matchedType?.name ?? 'Leave'} from ${_formatIsoDate(startDate)} to ${_formatIsoDate(endDate)}, reason: $reason',
       });
     });
+    _speakIfVoiceTurn(botReply, lang);
+    _scrollToBottom();
+  }
+
+  // ==================== VOICE / VERBAL COMMAND HANDLERS ====================
+  Future<void> _handleConfirmSubmitIntent(AiChatResponse aiResp, String lang) async {
+    // 1. Find the latest unsubmitted leave_action_card
+    int activeCardIndex = -1;
+    for (int i = _messages.length - 1; i >= 0; i--) {
+      if (_messages[i]['type'] == 'leave_action_card' &&
+          _messages[i]['isSubmitted'] != true) {
+        activeCardIndex = i;
+        break;
+      }
+    }
+
+    if (activeCardIndex == -1) {
+      String noDraftMsg;
+      if (lang == 'de') {
+        noDraftMsg = 'Sie haben derzeit keinen aktiven Urlaubsantrag zum Einreichen. Möchten Sie einen Urlaub beantragen?';
+      } else if (lang == 'ta') {
+        noDraftMsg = 'சமர்ப்பிக்க உங்களிடம் வரைவு விடுப்பு விண்ணப்பம் எதுவும் இல்லை. விடுப்புக்கு விண்ணப்பிக்க விரும்புகிறீர்களா?';
+      } else if (lang == 'be') {
+        noDraftMsg = 'У вас няма актыўнага чарнавіка для адпраўкі. Жадаеце аформіць адпачынак?';
+      } else {
+        noDraftMsg = 'You do not have an active leave draft to submit. Would you like to apply for a leave?';
+      }
+
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': noDraftMsg,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(noDraftMsg, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    final card = _messages[activeCardIndex];
+    final bool requiresAttachment = card['requiresAttachment'] == true;
+    final bool hasCasualInMonth = card['hasCasualInMonth'] == true;
+    final bool insufficientBalance = card['insufficientBalance'] == true;
+
+    if (hasCasualInMonth) {
+      String msg;
+      if (lang == 'de') {
+        msg = 'Dieser Antrag kann nicht eingereicht werden: Sie haben für diesen Monat bereits Casual Leave beantragt.';
+      } else if (lang == 'ta') {
+        msg = 'இந்த விண்ணப்பத்தை சமர்ப்பிக்க முடியாது: இந்த மாதத்திற்கு நீங்கள் ஏற்கனவே சாதாரண விடுப்பு எடுத்துள்ளீர்கள்.';
+      } else {
+        msg = 'Cannot submit: Casual Leave is limited to 1 per month and you already have an active request this month.';
+      }
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': msg,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(msg, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    if (requiresAttachment) {
+      String msg;
+      if (lang == 'de') {
+        msg = 'Für Krankmeldungen über 2 Tage ist ein ärztliches Attest erforderlich. Bitte tippen Sie auf „Formular bearbeiten“, um es hochzuladen.';
+      } else if (lang == 'ta') {
+        msg = '2 நாட்களுக்கு மேற்பட்ட மருத்துவ விடுப்பிற்கு சான்றிதழ் தேவை. பதிவேற்ற "Edit Form" என்பதை அழுத்தவும்.';
+      } else {
+        msg = 'Sick leave for more than 2 days requires a medical certificate. Please tap "Edit Form" to attach it.';
+      }
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': msg,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(msg, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    if (insufficientBalance) {
+      String msg;
+      if (lang == 'de') {
+        msg = 'Ihr Urlaubsguthaben reicht für diesen Antrag nicht aus.';
+      } else if (lang == 'ta') {
+        msg = 'இந்த விண்ணப்பத்திற்கு உங்களிடம் போதுமான விடுப்பு இருப்பு இல்லை.';
+      } else {
+        msg = 'You do not have enough leave balance to submit this request.';
+      }
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': msg,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(msg, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    setState(() {
+      _isThinking = false;
+    });
+
+    // All clear -> directly submit the leave!
+    await _submitLeaveDirectly(activeCardIndex, lang: lang);
+  }
+
+  Future<void> _handleVerifyDraftIntent(AiChatResponse aiResp, String lang) async {
+    // 1. Check if there is an active unsubmitted leave card
+    int activeCardIndex = -1;
+    for (int i = _messages.length - 1; i >= 0; i--) {
+      if (_messages[i]['type'] == 'leave_action_card' &&
+          _messages[i]['isSubmitted'] != true) {
+        activeCardIndex = i;
+        break;
+      }
+    }
+
+    if (activeCardIndex != -1) {
+      final card = _messages[activeCardIndex];
+      final leaveType = (card['leaveTypeName'] as String?) ?? 'Leave';
+      final startDate = card['startDate'] as DateTime;
+      final endDate = card['endDate'] as DateTime;
+      final totalDays = (card['totalDays'] as num?)?.toDouble() ?? 1.0;
+      final isHalfDay = card['isHalfDay'] == true;
+      final reason = (card['reason'] as String?) ?? 'Personal';
+
+      final dateStr = startDate == endDate
+          ? _formatDatePretty(startDate)
+          : '${_formatDatePretty(startDate)} to ${_formatDatePretty(endDate)}';
+
+      final durationStr = isHalfDay ? 'half day' : (totalDays == 1.0 ? '1 day' : '$totalDays days');
+
+      String verifyText;
+      String spokenText;
+      if (lang == 'de') {
+        verifyText = '📋 **Überprüfung Ihres Antragsentwurfs:**\n'
+            '• **Urlaubsart:** $leaveType\n'
+            '• **Datum:** $dateStr ($durationStr)\n'
+            '• **Grund:** "$reason"\n\nMöchten Sie diesen Antrag jetzt einreichen? Sagen Sie „Jetzt einreichen“ oder tippen Sie auf die Schaltfläche.';
+        spokenText = 'Ihr Entwurf ist für $durationStr $leaveType am $dateStr mit dem Grund: $reason. Möchten Sie ihn jetzt einreichen?';
+      } else if (lang == 'ta') {
+        verifyText = '📋 **வரைவு விடுப்பு விவரங்கள் சரிபார்ப்பு:**\n'
+            '• **விடுப்பு வகை:** $leaveType\n'
+            '• **தேதி:** $dateStr ($durationStr)\n'
+            '• **காரணம்:** "$reason"\n\nஇதை இப்போது சமர்ப்பிக்க விரும்புகிறீர்களா? "சமர்ப்பி" என்று சொல்லவும் அல்லது பொத்தானை அழுத்தவும்.';
+        spokenText = 'உங்கள் வரைவு $dateStr அன்று $durationStr $leaveType, காரணம்: $reason. இதை இப்போது சமர்ப்பிக்கவா?';
+      } else if (lang == 'be') {
+        verifyText = '📋 **Праверка чарнавіка заяўкі:**\n'
+            '• **Від адпачынку:** $leaveType\n'
+            '• **Дата:** $dateStr ($durationStr)\n'
+            '• **Прычына:** "$reason"\n\nАдправіць гэтую заяўку зараз? Скажыце «Адправіць» або націсніце кнопку.';
+        spokenText = 'Ваш чарнавік: $durationStr $leaveType на $dateStr з прычынай: $reason. Адправіць зараз?';
+      } else {
+        verifyText = '📋 **Leave Draft Verification:**\n'
+            '• **Leave Type:** $leaveType\n'
+            '• **Date:** $dateStr ($durationStr)\n'
+            '• **Reason:** "$reason"\n\nWould you like to submit this now? You can say "Submit now" or tap the button.';
+        spokenText = 'Your draft is for $durationStr of $leaveType on $dateStr with reason: $reason. Would you like me to submit it now?';
+      }
+
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': verifyText,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(spokenText, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    // 2. If no active unsubmitted draft, check recent submitted applications
+    final apps = await ApiService.getMyLeaveApplications();
+    if (!mounted) return;
+
+    if (apps.isNotEmpty) {
+      final latest = apps.first;
+      final dateStr = latest.startDate == latest.endDate
+          ? _formatDatePretty(latest.startDate)
+          : '${_formatDatePretty(latest.startDate)} to ${_formatDatePretty(latest.endDate)}';
+      final reasonStr = latest.reason.isNotEmpty ? latest.reason : 'Not specified';
+      final statusStr = latest.status;
+
+      String recentText;
+      String spokenText;
+      if (lang == 'de') {
+        recentText = 'Sie haben derzeit keinen Entwurf auf dem Bildschirm. Ihr letzter eingereichter Antrag:\n'
+            '• **Art:** ${latest.leaveTypeName}\n'
+            '• **Datum:** $dateStr\n'
+            '• **Grund:** "$reasonStr"\n'
+            '• **Status:** $statusStr';
+        spokenText = 'Ihr letzter eingereichter Antrag ist ${latest.leaveTypeName} am $dateStr mit Status $statusStr.';
+      } else if (lang == 'ta') {
+        recentText = 'திரையில் வரைவு எதுவும் இல்லை. கடைசியாக சமர்ப்பிக்கப்பட்ட விண்ணப்பம்:\n'
+            '• **வகை:** ${latest.leaveTypeName}\n'
+            '• **தேதி:** $dateStr\n'
+            '• **காரணம்:** "$reasonStr"\n'
+            '• **நிலை:** $statusStr';
+        spokenText = 'கடைசியாக சமர்ப்பிக்கப்பட்ட விண்ணப்பம் $dateStr அன்று ${latest.leaveTypeName}, நிலை: $statusStr.';
+      } else {
+        recentText = 'You do not have a draft on screen. Your latest submitted leave request was:\n'
+            '• **Type:** ${latest.leaveTypeName}\n'
+            '• **Date:** $dateStr\n'
+            '• **Reason:** "$reasonStr"\n'
+            '• **Status:** $statusStr';
+        spokenText = 'Your latest submitted leave was ${latest.leaveTypeName} on $dateStr with status $statusStr.';
+      }
+
+      setState(() {
+        _isThinking = false;
+        _messages.add({
+          'sender': 'bot',
+          'type': 'text',
+          'text': recentText,
+          'time': _formatTime(DateTime.now()),
+        });
+      });
+      _speakIfVoiceTurn(spokenText, lang);
+      _scrollToBottom();
+      return;
+    }
+
+    // 3. No drafts and no past applications
+    String emptyMsg;
+    if (lang == 'de') {
+      emptyMsg = 'Kein Urlaubsantrag gefunden. Möchten Sie einen neuen Antrag erstellen?';
+    } else if (lang == 'ta') {
+      emptyMsg = 'எந்த விடுப்பு விண்ணப்பமும் இல்லை. புதிதாக விண்ணப்பிக்க விரும்புகிறீர்களா?';
+    } else {
+      emptyMsg = 'No leave applications found. Would you like to apply for a leave?';
+    }
+
+    setState(() {
+      _isThinking = false;
+      _messages.add({
+        'sender': 'bot',
+        'type': 'text',
+        'text': emptyMsg,
+        'time': _formatTime(DateTime.now()),
+      });
+    });
+    _speakIfVoiceTurn(emptyMsg, lang);
     _scrollToBottom();
   }
 
   // ==================== OPTION 3 HYBRID ACTIONS ====================
-  Future<void> _submitLeaveDirectly(int messageIndex) async {
+  Future<void> _submitLeaveDirectly(int messageIndex, {String? lang}) async {
     final msg = _messages[messageIndex];
     final leaveTypeId = msg['leaveTypeId'] as String?;
     if (leaveTypeId == null) {
@@ -739,6 +1390,13 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     if (!mounted) return;
 
     if (res['success'] == true) {
+      final successSpeech = lang == 'ta'
+          ? 'உங்கள் ${msg['leaveTypeName']} வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!'
+          : lang == 'de'
+              ? 'Ihr ${msg['leaveTypeName']} wurde erfolgreich eingereicht!'
+              : lang == 'be'
+                  ? 'Ваша заяўка паспяхова адпраўлена!'
+                  : 'Your ${msg['leaveTypeName']} application has been submitted successfully!';
       setState(() {
         _messages[messageIndex]['isSubmitting'] = false;
         _messages[messageIndex]['isSubmitted'] = true;
@@ -750,6 +1408,7 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
           'time': _formatTime(DateTime.now()),
         });
       });
+      _speakIfVoiceTurn(successSpeech, lang ?? LanguageService.instance.currentCode);
       widget.onLeaveApplied?.call();
       _preloadHrContext();
       _scrollToBottom();
@@ -764,6 +1423,7 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
           'time': _formatTime(DateTime.now()),
         });
       });
+      _speakIfVoiceTurn('Could not submit leave: $errMsg', lang ?? LanguageService.instance.currentCode);
       _scrollToBottom();
     }
   }
@@ -822,56 +1482,46 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     switch (lang) {
       case 'de':
         return [
-          _quickActionPill('🌴 Urlaubssaldo', () => _sendQuickAction('Urlaubssaldo prüfen')),
+          _quickActionPill('Urlaubssaldo', () => _sendQuickAction('Urlaubssaldo prüfen')),
           const SizedBox(width: 8),
-          _quickActionPill('🤒 Krankmeldung', () => _sendQuickAction('Ich brauche morgen 1 Tag Krankmeldung wegen Fieber')),
+          _quickActionPill('Krankmeldung', () => _sendQuickAction('Ich brauche 1 Tag Krankmeldung wegen Fieber')),
           const SizedBox(width: 8),
-          _quickActionPill('📋 Meine Anträge', () => _sendQuickAction('Status meiner Urlaubsanträge')),
+          _quickActionPill('Meine Anträge', () => _sendQuickAction('Status meiner Urlaubsanträge')),
           const SizedBox(width: 8),
-          _quickActionPill('🕒 Heutige Anwesenheit', () => _sendQuickAction('Wie ist meine heutige Anwesenheit?')),
+          _quickActionPill('Heutige Anwesenheit', () => _sendQuickAction('Wie ist meine heutige Anwesenheit?')),
         ];
       case 'be':
         return [
-          _quickActionPill('🌴 Баланс водпуску', () => _sendQuickAction('Праверыць баланс водпуску')),
+          _quickActionPill('Баланс водпуску', () => _sendQuickAction('Праверыць баланс водпуску')),
           const SizedBox(width: 8),
-          _quickActionPill('🤒 Бальнічны', () => _sendQuickAction('Мне патрэбны бальнічны на заўтра')),
+          _quickActionPill('Бальнічны', () => _sendQuickAction('Мне патрэбны бальнічны')),
           const SizedBox(width: 8),
-          _quickActionPill('📋 Мае заяўкі', () => _sendQuickAction('Статус маіх заявак на водпуск')),
+          _quickActionPill('Мае заяўкі', () => _sendQuickAction('Статус маіх заявак на водпуск')),
           const SizedBox(width: 8),
-          _quickActionPill('🕒 Сённяшняя праца', () => _sendQuickAction('Ці адзначыўся я сёння?')),
+          _quickActionPill('Сённяшняя праца', () => _sendQuickAction('Ці адзначыўся я сёння?')),
         ];
       case 'ta':
         return [
-          _quickActionPill('🌴 விடுப்பு இருப்பு', () => _sendQuickAction('என் விடுப்பு இருப்பு எவ்வளவு?')),
+          _quickActionPill('விடுப்பு இருப்பு', () => _sendQuickAction('என் விடுப்பு இருப்பு எவ்வளவு?')),
           const SizedBox(width: 8),
-          _quickActionPill('🤒 மருத்துவ விடுப்பு', () => _sendQuickAction('நாளை ஒரு நாள் மருத்துவ விடுப்பு வேண்டும்')),
+          _quickActionPill('மருத்துவ விடுப்பு', () => _sendQuickAction('மருத்துவ விடுப்பு வேண்டும்')),
           const SizedBox(width: 8),
-          _quickActionPill('📋 என் விண்ணப்பங்கள்', () => _sendQuickAction('என் விடுப்பு விண்ணப்ப நிலை')),
+          _quickActionPill('என் விண்ணப்பங்கள்', () => _sendQuickAction('என் விடுப்பு விண்ணப்ப நிலை')),
           const SizedBox(width: 8),
-          _quickActionPill('🕒 இன்றைய வருகை', () => _sendQuickAction('இன்றைய வருகை நிலை என்ன?')),
+          _quickActionPill('இன்றைய வருகை', () => _sendQuickAction('இன்றைய வருகை நிலை என்ன?')),
         ];
       case 'en':
       default:
         return [
-          _quickActionPill('🌴 Leave Balance', () => _sendQuickAction('Check my leave balance')),
+          _quickActionPill('Leave Balance', () => _sendQuickAction('Check my leave balance')),
           const SizedBox(width: 8),
-          _quickActionPill('🤒 Sick Leave Tomorrow', () => _sendQuickAction('Apply 1 day sick leave tomorrow for fever')),
+          _quickActionPill('Sick Leave', () => _sendQuickAction('Apply 1 day sick leave for fever')),
           const SizedBox(width: 8),
-          _quickActionPill('📋 My Requests', () => _sendQuickAction('Show my leave request status')),
+          _quickActionPill('My Requests', () => _sendQuickAction('Show my leave request status')),
           const SizedBox(width: 8),
-          _quickActionPill('🕒 Today Attendance', () => _sendQuickAction('What is my attendance status today?')),
+          _quickActionPill('Today Attendance', () => _sendQuickAction('What is my attendance status today?')),
         ];
     }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _textController.dispose();
-    if (_isRecording) {
-      VoiceService.instance.cancelRecording();
-    }
-    super.dispose();
   }
 
   @override
@@ -920,9 +1570,9 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'BrandHR Assistant',
-                          style: TextStyle(
+                        Text(
+                          _getAssistantTitle(lang),
+                          style: const TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF0F172A),
@@ -940,7 +1590,7 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
                             ),
                             const SizedBox(width: 5),
                             const Text(
-                              'Whisper STT + Qwen AI',
+                              'Online',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF64748B),
@@ -951,6 +1601,21 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      TtsService.instance.isMuted
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      color: const Color(0xFF64748B),
+                      size: 22,
+                    ),
+                    tooltip: TtsService.instance.isMuted ? 'Unmute voice' : 'Mute voice',
+                    onPressed: () {
+                      setState(() {
+                        TtsService.instance.toggleMute();
+                      });
+                    },
                   ),
                   IconButton(
                     icon: const Icon(Icons.refresh_rounded, color: Color(0xFF64748B), size: 22),
@@ -1200,13 +1865,15 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
             ),
             const SizedBox(height: 10),
           ],
-          const Row(
+          Row(
             children: [
-              Text('🌴', style: TextStyle(fontSize: 16)),
-              SizedBox(width: 6),
+              const Text('🌴', style: TextStyle(fontSize: 16)),
+              const SizedBox(width: 6),
               Text(
-                'Live Leave Balances',
-                style: TextStyle(
+                balances.length == 1
+                    ? '${balances.first.leaveTypeName} Balance'
+                    : 'Live Leave Balances',
+                style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF0F172A),
@@ -1256,6 +1923,28 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
                 ),
               ),
             ),
+          if (msg['allBalances'] != null &&
+              (msg['allBalances'] as List<EmployeeLeaveBalance>).length > balances.length) ...[
+            const SizedBox(height: 4),
+            InkWell(
+              onTap: () {
+                setState(() {
+                  msg['balances'] = msg['allBalances'];
+                });
+              },
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  'View all leave balances →',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: brandPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1277,13 +1966,17 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
             ),
             const SizedBox(height: 10),
           ],
-          const Row(
+          Row(
             children: [
-              Text('📋', style: TextStyle(fontSize: 16)),
-              SizedBox(width: 6),
+              const Text('📋', style: TextStyle(fontSize: 16)),
+              const SizedBox(width: 6),
               Text(
-                'Recent Leave Requests',
-                style: TextStyle(
+                apps.length == 1 &&
+                        (apps.first.leaveTypeCode == 'CL' ||
+                            apps.first.leaveTypeName.toLowerCase().contains('casual'))
+                    ? 'Active Casual Leave'
+                    : 'Recent Leave Requests',
+                style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF0F172A),
@@ -1440,12 +2133,13 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     final reason = (msg['reason'] as String?) ?? '';
     final requiresAttachment = (msg['requiresAttachment'] as bool?) ?? false;
     final exceedsCasualRule = (msg['exceedsCasualRule'] as bool?) ?? false;
+    final hasCasualInMonth = (msg['hasCasualInMonth'] as bool?) ?? false;
     final insufficientBalance = (msg['insufficientBalance'] as bool?) ?? false;
     final isSubmitting = (msg['isSubmitting'] as bool?) ?? false;
     final isSubmitted = (msg['isSubmitted'] as bool?) ?? false;
 
     final canDirectSubmit =
-        !requiresAttachment && !exceedsCasualRule && !insufficientBalance;
+        !requiresAttachment && !exceedsCasualRule && !hasCasualInMonth && !insufficientBalance;
 
     final durationText = isHalfDay
         ? '0.5 day (${halfDaySession == 'SECOND_HALF' ? 'Afternoon / PM' : 'Morning / AM'})'
@@ -1532,6 +2226,33 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
               child: const Text(
                 '⚠️ Casual Leave is limited to 1 day per request. Open the form to adjust dates or pick another leave type.',
                 style: TextStyle(fontSize: 11.5, color: Color(0xFF991B1B)),
+              ),
+            ),
+          ],
+          if (hasCasualInMonth && !isSubmitted) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEE2E2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('🚫 ', style: TextStyle(fontSize: 12)),
+                  Expanded(
+                    child: Text(
+                      'Casual Leave is limited to 1 per calendar month. You already have an active request for ${_getMonthName(startDate.month, LanguageService.instance.currentCode)} ${startDate.year}.',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF991B1B),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1625,6 +2346,30 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
                   ),
                 ),
               ],
+            )
+          else if (hasCasualInMonth)
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _showExistingCasualLeaveCard(
+                    msg['existingCasualLeave'] as LeaveApplication?),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0F172A),
+                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.list_alt_rounded, size: 16),
+                label: const Text(
+                  'View Existing Casual Leave',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             )
           else
             SizedBox(

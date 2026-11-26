@@ -7,6 +7,7 @@ import 'package:record/record.dart';
 class TranscriptionResult {
   final bool success;
   final String? text;
+  final String? language;
   final bool noSpeech;
   final bool isServerUnreachable;
   final String? errorMessage;
@@ -14,6 +15,7 @@ class TranscriptionResult {
   const TranscriptionResult({
     required this.success,
     this.text,
+    this.language,
     this.noSpeech = false,
     this.isServerUnreachable = false,
     this.errorMessage,
@@ -27,7 +29,9 @@ class VoiceService {
   final AudioRecorder _audioRecorder = AudioRecorder();
   String? _currentRecordingPath;
 
-  // Uses USB tunnel (adb reverse tcp:8000 tcp:8000) — works on any Wi-Fi (office/home):
+  // Production Railway cloud AI service:
+  // static String sttServerUrl = 'https://attendancesystem-production-d852bcf4.up.railway.app';
+  // Local testing (use with `adb reverse tcp:8000 tcp:8000`):
   static String sttServerUrl = 'http://127.0.0.1:8000';
   /// Check & request microphone permission from the user
   Future<bool> hasPermission() async {
@@ -41,13 +45,13 @@ class VoiceService {
 
     final tempDir = await getTemporaryDirectory();
     _currentRecordingPath =
-        '${tempDir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        '${tempDir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav';
 
     await _audioRecorder.start(
       const RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        bitRate: 128000,
+        encoder: AudioEncoder.wav,
         sampleRate: 16000,
+        numChannels: 1,
       ),
       path: _currentRecordingPath!,
     );
@@ -92,10 +96,19 @@ class VoiceService {
         final data = jsonDecode(response.body);
         if (data['success'] == true) {
           final text = (data['text'] as String?)?.trim();
+          final detectedLang = data['language'] as String?;
           if (text == null || text.isEmpty) {
-            return const TranscriptionResult(success: true, noSpeech: true);
+            return TranscriptionResult(
+              success: true,
+              noSpeech: true,
+              language: detectedLang,
+            );
           }
-          return TranscriptionResult(success: true, text: text);
+          return TranscriptionResult(
+            success: true,
+            text: text,
+            language: detectedLang,
+          );
         }
       }
       return TranscriptionResult(

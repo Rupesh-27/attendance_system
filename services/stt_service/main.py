@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import tempfile
 from typing import Any, Dict, List, Optional
@@ -23,19 +24,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configuration: defaults to CPU / small model for multilingual accuracy.
-# When deploying to company GPU server, set WHISPER_DEVICE=cuda and WHISPER_MODEL=large-v3-turbo.
-MODEL_NAME = os.getenv("WHISPER_MODEL", "small")
+# Configuration: defaults to large-v3 for highest multilingual accuracy.
+MODEL_NAME = os.getenv("WHISPER_MODEL", "large-v3")
 DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
+
+# Strict enterprise whitelist: ONLY these 4 business languages are permitted
+ALLOWED_LANGUAGES = {"en", "de", "be", "ta"}
 
 # HR Domain vocabulary prompts for the 4 priority languages to maximize transcription accuracy
 HR_DOMAIN_PROMPTS = {
     "en": "BrandHRMS, sick leave, casual leave, earned leave, permission, check in, check out, attendance, balance, days, Ruby.",
-    "de": "BrandHRMS, Krankmeldung, Erholungsurlaub, Zeiterfassung, Urlaubstage, Anwesenheit, Gleittag, Genehmigung, Urlaub.",
-    "be": "BrandHRMS, бальнічны, водпуск, улік працоўнага часу, наведвальнасць, дазвол, баланс, праца.",
-    "ta": "BrandHRMS, விடுப்பு, மருத்துவ விடுப்பு, வருகை பதிவு, அனுமதி, விடுமுறை, இருப்பு, பணி, நாள்."
+    "de": "BrandHRMS, Krankmeldung, Erholungsurlaub, Zeiterfassung, Urlaubstage, Anwesenheit, Gleittag, Genehmigung, Urlaub, Grund, bitte, stornieren, zurückziehen.",
+    "be": "BrandHRMS, бальнічны, водпуск, улік працоўнага часу, наведвальнасць, дазвол, баланс, праца, прычына.",
+    "ta": "BrandHRMS, விடுப்பு, மருத்துவ விடுப்பு, சாதாரண விடுப்பு, வருகை பதிவு, அனுமதி, விடுமுறை, இருப்பு, பணி, நாள், காரணம், திரும்பப் பெறுதல்."
 }
+MULTILINGUAL_HR_PROMPT = (
+    "BrandHRMS, бальнічны, водпуск, адгул, улік працоўнага часу, наведвальнасць, прычына, "
+    "Krankmeldung, Erholungsurlaub, Zeiterfassung, Urlaubstage, Anwesenheit, "
+    "விடுப்பு, மருத்துவ விடுப்பு, சாதாரண விடுப்பு, வருகை, காரணம், "
+    "sick leave, casual leave, earned leave, check in, attendance."
+)
 
 print(f"Loading Faster-Whisper model '{MODEL_NAME}' on device '{DEVICE}' ({COMPUTE_TYPE})...")
 model = WhisperModel(
@@ -108,30 +117,154 @@ async def transcribe_audio(
             shutil.copyfileobj(file.file, temp_file)
             temp_path = temp_file.name
 
-        # Clean language code if provided
-        target_lang = language.strip().lower() if language and language.strip() else None
+        # Clean language code if provided (if 'auto' or not provided, Whisper detects automatically)
+        target_lang = (
+            language.strip().lower()
+            if language and language.strip() and language.strip().lower() not in ("auto", "none")
+            else None
+        )
+        if target_lang and target_lang not in ALLOWED_LANGUAGES:
+            target_lang = None
 
         # Select initial prompt for vocabulary biasing
-        initial_prompt = HR_DOMAIN_PROMPTS.get(target_lang, HR_DOMAIN_PROMPTS["en"]) if target_lang else HR_DOMAIN_PROMPTS["en"]
+        if target_lang and target_lang in HR_DOMAIN_PROMPTS:
+            initial_prompt = HR_DOMAIN_PROMPTS[target_lang]
+        else:
+            initial_prompt = MULTILINGUAL_HR_PROMPT
 
         # Transcribe with faster-whisper
         # vad_filter=True strips silence and non-speech background noise
-        segments, info = model.transcribe(
-            temp_path,
-            language=target_lang,
-            initial_prompt=initial_prompt,
-            beam_size=5,
-            vad_filter=True
-        )
+        full_text = ""
+        detected_lang = target_lang or "en"
+        prob = 1.0
+        dur = 0.0
 
-        full_text = " ".join([segment.text.strip() for segment in segments]).strip()
+        try:
+            segments, info = model.transcribe(
+                temp_path,
+                language=target_lang,
+                initial_prompt=initial_prompt,
+                beam_size=5,
+                vad_filter=True,
+                vad_parameters=dict(threshold=0.35, min_silence_duration_ms=500)
+            )
+            seg_list = list(segments)
+            full_text = " ".join([s.text.strip() for s in seg_list]).strip()
+            if info:
+                detected_lang = getattr(info, "language", detected_lang)
+                prob = getattr(info, "language_probability", 1.0)
+                dur = getattr(info, "duration", 0.0)
+        except ValueError as ve:
+            if "empty sequence" in str(ve).lower():
+                print("[STT WARN] VAD found no speech segments. Retrying with vad_filter=False...")
+                try:
+                    segments, info = model.transcribe(
+                        temp_path,
+                        language=target_lang,
+                        initial_prompt=initial_prompt,
+                        beam_size=5,
+                        vad_filter=False
+                    )
+                    seg_list = list(segments)
+                    full_text = " ".join([s.text.strip() for s in seg_list]).strip()
+                    if info:
+                        detected_lang = getattr(info, "language", detected_lang)
+                        prob = getattr(info, "language_probability", 1.0)
+                        dur = getattr(info, "duration", 0.0)
+                except Exception as inner_e:
+                    print(f"[STT WARN] Fallback without VAD also yielded no speech: {inner_e}")
+                    full_text = ""
+            else:
+                raise ve
+
+        # AI Assistant 4-Language Focus: (en, de, be, ta)
+        # 1. If Tanglish (Tamil spoken with English loan words) was mistakenly transcribed with Devanagari phonetics,
+        #    re-decode strictly in Tamil ('ta') so the AI Assistant receives clean Tamil.
+        # 2. If formal Telugu was tagged as Sanskrit ('sa'), re-decode in Telugu ('te').
+        # 3. For any other language (Telugu 'te', Hindi 'hi', Kannada 'kn', etc.), preserve the employee's
+        #    spoken text so the AI Assistant can explain politely that only 4 languages are supported.
+        #    NEVER force speech into blank English!
+        has_devanagari = bool(re.search(r"[\u0900-\u097F]", full_text))
+        allowed_probs = {
+            code: p for code, p in (getattr(info, "all_language_probs", []) or [])
+            if code in ALLOWED_LANGUAGES
+        }
+
+        # Case A: Tanglish mistakenly tagged as Hindi/Devanagari
+        tanglish_markers = ["enakku", "ippadi", "katturiya", "leavukku", "venum", "nandri", "romba", "varugai", "karanam"]
+        is_tanglish = any(m in full_text.lower() for m in tanglish_markers) or bool(re.search(r"[\u0B80-\u0BFF]", full_text))
+        if has_devanagari and is_tanglish:
+            print("[STT GUARDRAIL] Detected Tanglish with Devanagari phonetics. Re-decoding in Tamil ('ta')...")
+            try:
+                segments, re_info = model.transcribe(
+                    temp_path,
+                    language="ta",
+                    initial_prompt=HR_DOMAIN_PROMPTS.get("ta", MULTILINGUAL_HR_PROMPT),
+                    beam_size=5,
+                    vad_filter=False
+                )
+                re_text = " ".join([s.text.strip() for s in segments]).strip()
+                if re_text:
+                    full_text = re_text
+                    detected_lang = "ta"
+            except Exception as e:
+                print(f"[STT GUARDRAIL WARN] Tanglish re-decode failed: {e}")
+
+        # Case B: Formal Telugu tagged as Sanskrit ('sa')
+        elif detected_lang == "sa":
+            print("[STT GUARDRAIL] Detected formal Telugu tagged as Sanskrit ('sa'). Re-decoding in Telugu ('te')...")
+            try:
+                segments, re_info = model.transcribe(
+                    temp_path,
+                    language="te",
+                    beam_size=5,
+                    vad_filter=False
+                )
+                re_text = " ".join([s.text.strip() for s in segments]).strip()
+                if re_text:
+                    full_text = re_text
+                    detected_lang = "te"
+            except Exception as e:
+                print(f"[STT GUARDRAIL WARN] Telugu re-decode failed: {e}")
+
+        # Case C: Belarusian speech tagged as Russian ('ru') or Ukrainian ('uk')
+        elif detected_lang in ("ru", "uk") and allowed_probs.get("be", 0.0) >= 0.15:
+            print("[STT GUARDRAIL] Re-decoding Slavic speech into whitelisted Belarusian ('be')...")
+            try:
+                segments, re_info = model.transcribe(
+                    temp_path,
+                    language="be",
+                    initial_prompt=HR_DOMAIN_PROMPTS.get("be", MULTILINGUAL_HR_PROMPT),
+                    beam_size=5,
+                    vad_filter=False
+                )
+                re_text = " ".join([s.text.strip() for s in segments]).strip()
+                if re_text:
+                    full_text = re_text
+                    detected_lang = "be"
+            except Exception as e:
+                print(f"[STT GUARDRAIL WARN] Belarusian re-decode failed: {e}")
+
+        # Guard: If Whisper acoustically tagged audio as 'ta', but the transcribed text has
+        # NO Tamil script and NO Tanglish words, correct it to 'en' (prevents English misclassification).
+        if detected_lang == "ta":
+            has_tamil = bool(re.search(r"[\u0B80-\u0BFF]", full_text))
+            tanglish_all = [
+                "enakku", "ippadi", "katturiya", "leavukku", "venum", "nandri", "romba",
+                "varugai", "karanam", "viduppu", "maruthuva", "naalaikku", "inraikku",
+                "enraikku", "thevai", "edukka", "kodunga", "thirumba", "pannu", "panni"
+            ]
+            t_words = set(re.findall(r"\b[a-zA-Z]+\b", full_text.lower()))
+            is_tanglish_text = any(w in t_words for w in tanglish_all)
+            if not has_tamil and not is_tanglish_text:
+                detected_lang = "en"
 
         return {
             "success": True,
             "text": full_text,
-            "language": info.language,
-            "language_probability": round(info.language_probability, 2),
-            "duration": round(info.duration, 2)
+            "language": detected_lang,
+            "language_probability": round(prob, 2),
+            "duration": round(dur, 2)
         }
 
     except Exception as e:
