@@ -52,25 +52,16 @@ func (s *authService) Login(ctx context.Context, params LoginParams) (*AuthResul
 		return nil, err
 	}
 
-	// Device Binding Policy (Policy 2):
+	// Device Binding Policy: One user one device disabled for now as requested
+	// If a device ID is provided, automatically update the device binding without locking
 	if params.DeviceID != "" {
-		if emp.DeviceID == nil || *emp.DeviceID == "" {
-			// First-time login on a device or device was reset by Admin: BIND THIS DEVICE!
-			if err := s.employeeRepo.UpdateDeviceBinding(ctx, emp.ID, &params.DeviceID, &params.DeviceModel); err != nil {
-				return nil, err
-			}
+		if emp.DeviceID == nil || *emp.DeviceID != params.DeviceID {
+			_ = s.employeeRepo.UpdateDeviceBinding(ctx, emp.ID, &params.DeviceID, &params.DeviceModel)
 			emp.DeviceID = &params.DeviceID
 			emp.DeviceModel = &params.DeviceModel
-		} else if *emp.DeviceID != params.DeviceID {
-			// Device does not match registered device! Strictly block access
-			return nil, domain.ErrDeviceLockedToAnotherPhone
 		}
-		// If *emp.DeviceID == params.DeviceID: same device, automatically proceed!
-	} else {
-		// Fallback for requests without device ID (e.g. legacy/testing)
-		if emp.ActiveSessionID != nil && !params.Force {
-			return nil, domain.ErrDeviceAlreadyLoggedIn
-		}
+	} else if emp.ActiveSessionID != nil && !params.Force {
+		return nil, domain.ErrDeviceAlreadyLoggedIn
 	}
 
 	newSessionID := uuid.New()

@@ -411,7 +411,7 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> login(String identifier, String password, {bool force = false, String? deviceId, String? deviceModel}) async {
+  static Future<Map<String, dynamic>> login(String identifier, String password, {bool force = true, String? deviceId, String? deviceModel}) async {
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/auth/login'),

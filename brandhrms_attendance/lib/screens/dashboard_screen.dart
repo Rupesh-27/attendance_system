@@ -12,6 +12,7 @@ import 'profile_screen.dart';
 import '../services/language_service.dart';
 import '../main.dart';
 import '../widgets/help_bot_sheet.dart';
+import '../widgets/voice_leave_top_overlay.dart';
 
 class TechQuote {
   final String text;
@@ -1183,6 +1184,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   double? _botX;
   double? _botY;
+  double? _micX;
+  double? _micY;
 
   void _openHelpBot(BuildContext context) {
     showModalBottomSheet(
@@ -1192,6 +1195,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       builder: (context) => HelpBotSheet(
         onLeaveApplied: () => _leaveKey.currentState?.refreshData(),
       ),
+    );
+  }
+
+  void _openVoiceOverlay(BuildContext context) {
+    VoiceLeaveTopOverlay.show(
+      context,
+      onLeaveApplied: () => _leaveKey.currentState?.refreshData(),
     );
   }
 
@@ -1230,6 +1240,41 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     );
   }
 
+  Widget _buildDraggableMicIcon() {
+    return Material(
+      color: Colors.transparent,
+      elevation: 6,
+      shape: const CircleBorder(),
+      shadowColor: const Color(0x330F9D8A),
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0F9D8A),
+              Color(0xFF005C4B),
+            ],
+          ),
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F9D8A).withValues(alpha: 0.4),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Icon(Icons.mic, color: Colors.white, size: 28),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1243,6 +1288,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             builder: (context, constraints) {
               _botX ??= constraints.maxWidth - 72;
               _botY ??= constraints.maxHeight - 150;
+              _micX ??= constraints.maxWidth - 72;
+              _micY ??= constraints.maxHeight - 220;
               return Stack(
                 children: [
                   IndexedStack(
@@ -1268,6 +1315,22 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       },
                       onTap: () => _openHelpBot(context),
                       child: _buildDraggableBotIcon(),
+                    ),
+                  ),
+                  Positioned(
+                    left: _micX,
+                    top: _micY,
+                    child: GestureDetector(
+                      onPanUpdate: (details) {
+                        setState(() {
+                          _micX = (_micX! + details.delta.dx)
+                              .clamp(10.0, constraints.maxWidth - 66.0);
+                          _micY = (_micY! + details.delta.dy)
+                              .clamp(16.0, constraints.maxHeight - 74.0);
+                        });
+                      },
+                      onTap: () => _openVoiceOverlay(context),
+                      child: _buildDraggableMicIcon(),
                     ),
                   ),
                 ],

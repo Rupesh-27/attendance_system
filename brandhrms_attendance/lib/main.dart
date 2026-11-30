@@ -197,13 +197,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => isLoading = true);
 
-    final device = await DeviceService.getDeviceDetails();
+    // One user one device disabled: always allow direct login without locking device ID
     final result = await ApiService.login(
       identifier,
       password,
-      force: force,
-      deviceId: device['device_id'],
-      deviceModel: device['device_model'],
+      force: true,
     );
 
     if (!mounted) return;

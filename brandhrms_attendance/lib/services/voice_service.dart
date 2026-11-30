@@ -28,6 +28,8 @@ class VoiceService {
 
   final AudioRecorder _audioRecorder = AudioRecorder();
   String? _currentRecordingPath;
+  bool _isRecording = false;
+  bool get isRecording => _isRecording;
 
   // Production Railway cloud AI service:
   static String sttServerUrl = 'https://attendancesystem-production-d852bcf4.up.railway.app';
@@ -55,11 +57,13 @@ class VoiceService {
       ),
       path: _currentRecordingPath!,
     );
+    _isRecording = true;
     return true;
   }
 
   /// Stop recording, upload audio to STT server with language code, and delete local audio file
   Future<TranscriptionResult> stopAndTranscribe({String? languageCode}) async {
+    _isRecording = false;
     final path = await _audioRecorder.stop();
     if (path == null) {
       return const TranscriptionResult(
@@ -134,6 +138,7 @@ class VoiceService {
 
   /// Cancel and delete audio without transcribing
   Future<void> cancelRecording() async {
+    _isRecording = false;
     final path = await _audioRecorder.stop();
     if (path != null) {
       final file = File(path);
