@@ -57,7 +57,7 @@ func setupTestRouter() (
 	empRepo.Seed(emp)
 
 	jwtSecret := "test-secret-key-32-bytes-length-ok!"
-	authSvc := service.NewAuthService(empRepo, jwtSecret, 1*time.Hour)
+	authSvc := service.NewAuthService(empRepo, attRepo, jwtSecret, 1*time.Hour)
 	empSvc := service.NewEmployeeService(empRepo, officeRepo)
 
 	currentTime := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)

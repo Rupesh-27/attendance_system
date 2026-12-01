@@ -54,8 +54,8 @@ func setupTestEnvironment() (
 }
 
 func TestAuth_Login_Success(t *testing.T) {
-	empRepo, _, _, _, _ := setupTestEnvironment()
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
+	empRepo, _, attRepo, _, _ := setupTestEnvironment()
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
 
 	res, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!"})
 	require.NoError(t, err)
@@ -64,54 +64,71 @@ func TestAuth_Login_Success(t *testing.T) {
 }
 
 func TestAuth_Login_InvalidPassword(t *testing.T) {
-	empRepo, _, _, _, _ := setupTestEnvironment()
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
+	empRepo, _, attRepo, _, _ := setupTestEnvironment()
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
 
 	_, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "WrongPassword"})
 	assert.ErrorIs(t, err, domain.ErrInvalidCredentials)
 }
 
 func TestAuth_Login_EmployeeNotFound(t *testing.T) {
-	empRepo, _, _, _, _ := setupTestEnvironment()
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
+	empRepo, _, attRepo, _, _ := setupTestEnvironment()
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
 
 	_, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "UNKNOWN", Password: "Password123!"})
 	assert.ErrorIs(t, err, domain.ErrInvalidCredentials)
 }
 
 func TestAuth_Login_EmployeeInactive(t *testing.T) {
-	empRepo, _, _, emp, _ := setupTestEnvironment()
+	empRepo, _, attRepo, emp, _ := setupTestEnvironment()
 	emp.IsActive = false
 	empRepo.Seed(emp)
 
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
 
 	_, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!"})
 	assert.ErrorIs(t, err, domain.ErrEmployeeInactive)
 }
 
-func TestAuth_SingleDevice_BlockSecondLogin(t *testing.T) {
-	empRepo, _, _, _, _ := setupTestEnvironment()
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
+func TestAuth_NewDeviceLogin_TerminatesPreviousSession_WithoutCheckIn(t *testing.T) {
+	empRepo, _, attRepo, emp, _ := setupTestEnvironment()
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
 
-	// First login on Device A: must succeed
-	res1, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!"})
+	// First login on Device A: succeeds
+	res1, err := authSvc.Login(context.Background(), service.LoginParams{
+		EmployeeCode: "EMP001",
+		Password:     "Password123!",
+		DeviceID:     "DEV-PHONE-1",
+		DeviceModel:  "Pixel 9",
+	})
 	require.NoError(t, err)
 	assert.NotEmpty(t, res1.AccessToken)
+	require.NotNil(t, res1.Employee.ActiveSessionID)
+	session1 := *res1.Employee.ActiveSessionID
 
-	// Second login attempt on Device B: must be blocked!
-	_, err2 := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!"})
-	assert.ErrorIs(t, err2, domain.ErrDeviceAlreadyLoggedIn)
+	// Second login on Device B (not checked in on Device A):
+	// automatically terminates Device A's session and logs Device B in
+	res2, err2 := authSvc.Login(context.Background(), service.LoginParams{
+		EmployeeCode: "EMP001",
+		Password:     "Password123!",
+		DeviceID:     "DEV-PHONE-2",
+		DeviceModel:  "OnePlus 12",
+	})
+	require.NoError(t, err2)
+	assert.NotEmpty(t, res2.AccessToken)
+	require.NotNil(t, res2.Employee.ActiveSessionID)
+	assert.NotEqual(t, session1, *res2.Employee.ActiveSessionID)
 
-	// Third login attempt with force=true: succeeds and takes over session!
-	res3, err3 := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!", Force: true})
-	require.NoError(t, err3)
-	assert.NotEmpty(t, res3.AccessToken)
+	updatedEmp, err := empRepo.GetByID(context.Background(), emp.ID)
+	require.NoError(t, err)
+	require.NotNil(t, updatedEmp.ActiveSessionID)
+	assert.Equal(t, *res2.Employee.ActiveSessionID, *updatedEmp.ActiveSessionID)
+	assert.Equal(t, "DEV-PHONE-2", *updatedEmp.DeviceID)
 }
 
 func TestAuth_Logout_AllowsNextLogin(t *testing.T) {
-	empRepo, _, _, emp, _ := setupTestEnvironment()
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
+	empRepo, _, attRepo, emp, _ := setupTestEnvironment()
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
 
 	// First login on Device A: succeeds
 	res1, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!"})
@@ -122,65 +139,65 @@ func TestAuth_Logout_AllowsNextLogin(t *testing.T) {
 	err = authSvc.Logout(context.Background(), emp.ID)
 	require.NoError(t, err)
 
-	// Next login on Device B: now succeeds!
+	// Next login on Device B: succeeds!
 	res2, err := authSvc.Login(context.Background(), service.LoginParams{EmployeeCode: "EMP001", Password: "Password123!"})
 	require.NoError(t, err)
 	assert.NotEmpty(t, res2.AccessToken)
 }
 
-func TestAuth_DeviceBinding_Policy2(t *testing.T) {
-	empRepo, officeRepo, _, emp, _ := setupTestEnvironment()
-	authSvc := service.NewAuthService(empRepo, "test-secret", 24*time.Hour)
-	empSvc := service.NewEmployeeService(empRepo, officeRepo)
+func TestAuth_NewDeviceLogin_AutoCheckoutBeforeSessionTermination(t *testing.T) {
+	empRepo, officeRepo, attRepo, emp, office := setupTestEnvironment()
+	authSvc := service.NewAuthService(empRepo, attRepo, "test-secret", 24*time.Hour)
+	attSvc := service.NewAttendanceService(empRepo, officeRepo, attRepo, func() time.Time {
+		return time.Now().UTC().Add(-1 * time.Hour)
+	})
 
 	ctx := context.Background()
 
-	// 1. First login on Phone 1: binds device
+	// 1. First login on Phone 1
 	res1, err := authSvc.Login(ctx, service.LoginParams{
 		EmployeeCode: "EMP001",
 		Password:     "Password123!",
 		DeviceID:     "DEV-PHONE-1",
-		DeviceModel:  "Samsung Galaxy S23",
+		DeviceModel:  "Pixel 9",
 	})
 	require.NoError(t, err)
-	assert.NotEmpty(t, res1.AccessToken)
-	assert.NotNil(t, res1.Employee.DeviceID)
-	assert.Equal(t, "DEV-PHONE-1", *res1.Employee.DeviceID)
+	session1 := *res1.Employee.ActiveSessionID
 
-	// 2. Same Phone 1 logs in again (e.g. after token expiry): SUCCEEDS smoothly!
+	// 2. Employee checks in on Phone 1
+	gps := domain.GPSLocation{
+		Latitude:       office.Latitude,
+		Longitude:      office.Longitude,
+		AccuracyMeters: 5.0,
+		CapturedAt:     time.Now().UTC().Add(-1 * time.Hour),
+	}
+	checkedInSess, err := attSvc.CheckIn(ctx, emp.ID, gps)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusCheckedIn, checkedInSess.Status)
+
+	// 3. Employee logs in on Phone 2 without logging out or checking out on Phone 1
 	res2, err := authSvc.Login(ctx, service.LoginParams{
 		EmployeeCode: "EMP001",
 		Password:     "Password123!",
-		DeviceID:     "DEV-PHONE-1",
-		DeviceModel:  "Samsung Galaxy S23",
+		DeviceID:     "DEV-PHONE-2",
+		DeviceModel:  "OnePlus 12",
 	})
 	require.NoError(t, err)
 	assert.NotEmpty(t, res2.AccessToken)
+	assert.NotEqual(t, session1, *res2.Employee.ActiveSessionID)
+	assert.Equal(t, "DEV-PHONE-2", *res2.Employee.DeviceID)
 
-	// 3. Different Phone 2 attempts to log in: MUST BE STRICTLY BLOCKED!
-	_, errBlocked := authSvc.Login(ctx, service.LoginParams{
-		EmployeeCode: "EMP001",
-		Password:     "Password123!",
-		DeviceID:     "DEV-PHONE-2",
-		DeviceModel:  "OnePlus 12",
-	})
-	assert.ErrorIs(t, errBlocked, domain.ErrDeviceLockedToAnotherPhone)
+	// 4. Verify the open attendance session was automatically checked out before terminating Phone 1
+	_, activeErr := attRepo.GetActiveSession(ctx, emp.ID)
+	assert.ErrorIs(t, activeErr, domain.ErrNoActiveSession)
 
-	// 4. Admin/HR resets device binding:
-	err = empSvc.ResetDeviceBinding(ctx, emp.ID)
-	require.NoError(t, err)
-
-	// 5. Now Phone 2 logs in: SUCCEEDS and binds Phone 2 as the new device!
-	res3, err := authSvc.Login(ctx, service.LoginParams{
-		EmployeeCode: "EMP001",
-		Password:     "Password123!",
-		DeviceID:     "DEV-PHONE-2",
-		DeviceModel:  "OnePlus 12",
-	})
-	require.NoError(t, err)
-	assert.NotEmpty(t, res3.AccessToken)
-	assert.Equal(t, "DEV-PHONE-2", *res3.Employee.DeviceID)
-	assert.Equal(t, "OnePlus 12", *res3.Employee.DeviceModel)
+	history, total, histErr := attRepo.GetHistoryByEmployeeID(ctx, emp.ID, nil, nil, 10, 0)
+	require.NoError(t, histErr)
+	require.Equal(t, int64(1), total)
+	assert.Equal(t, domain.StatusCompleted, history[0].Status)
+	assert.Equal(t, domain.CheckoutReasonAutoNewDeviceLogin, history[0].CheckoutReason)
+	require.NotNil(t, history[0].CheckOutTime)
+	require.NotNil(t, history[0].DurationSeconds)
 }
 
 func TestAttendance_CheckIn_Success_InsideRadius(t *testing.T) {

@@ -197,11 +197,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => isLoading = true);
 
-    // One user one device disabled: always allow direct login without locking device ID
+    // One Device, One Login restriction is disabled:
+    // send device metadata with force=true so server can auto-checkout if logging in from another phone
+    final device = await DeviceService.getDeviceDetails();
     final result = await ApiService.login(
       identifier,
       password,
       force: true,
+      deviceId: device['device_id'],
+      deviceModel: device['device_model'],
     );
 
     if (!mounted) return;

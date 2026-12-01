@@ -41,54 +41,40 @@ class BrandSideMenuDrawer extends StatelessWidget {
         final initial = (emp != null && emp.fullName.isNotEmpty)
             ? emp.fullName[0].toUpperCase()
             : 'E';
+        final fullName = (emp != null && emp.fullName.isNotEmpty)
+            ? emp.fullName
+            : tr('Employee');
+        final roleName = tr(emp?.role ?? 'EMPLOYEE');
+        final isActive = emp?.isActive ?? true;
 
         final content = Container(
           color: const Color(0xFFF8FAFC),
-          child: SafeArea(
-            child: Column(
-              children: [
-                // Top bar with Close button (✕)
-                if (!isEmbedded)
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8, right: 8),
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: Color(0xFF475569),
-                          size: 26,
-                        ),
-                        tooltip: tr('cancel'),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                  ),
+          child: Column(
+            children: [
+              // Curved Dark-Teal Top Profile Header Section (matching reference)
+              _buildCurvedTopHeader(
+                context,
+                employeeId: emp?.id,
+                initial: initial,
+                fullName: fullName,
+                roleName: roleName,
+                isActive: isActive,
+                isEmbedded: isEmbedded,
+              ),
 
-                // Adaptable Menu List (Supports future options seamlessly)
-                Expanded(
+              // Adaptable Menu List below header (Existing sections preserved)
+              Expanded(
+                child: SafeArea(
+                  top: false,
                   child: ListView(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
-                      vertical: 12,
+                      vertical: 14,
                     ),
                     children: [
-                      // Company Logo
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 4, bottom: 16),
-                          child: Image.asset(
-                            'assets/images/brandhr_logo.png',
-                            height: 48,
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      ),
-
                       // 1. Primary Item: Profile Card (Light Logo Theme)
                       _buildProfileCard(
                         context,
-                        initial: initial,
                         isEmbedded: isEmbedded,
                       ),
 
@@ -96,8 +82,8 @@ class BrandSideMenuDrawer extends StatelessWidget {
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
 
@@ -124,9 +110,269 @@ class BrandSideMenuDrawer extends StatelessWidget {
     );
   }
 
+  Widget _buildCurvedTopHeader(
+    BuildContext context, {
+    required String? employeeId,
+    required String initial,
+    required String fullName,
+    required String roleName,
+    required bool isActive,
+    required bool isEmbedded,
+  }) {
+    final topPadding = MediaQuery.of(context).padding.top;
+    final hasCustom = AvatarService.instance.hasCustomAvatar;
+
+    return ClipPath(
+      clipper: _CurvedHeaderClipper(),
+      child: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0A6653),
+              Color(0xFF0F7664),
+            ],
+          ),
+        ),
+        child: Stack(
+          children: [
+            // Subtle decorative background circles (matching reference)
+            Positioned(
+              top: topPadding - 12,
+              right: -28,
+              child: Container(
+                width: 110,
+                height: 110,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: -24,
+              left: -30,
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.05),
+                ),
+              ),
+            ),
+
+            Padding(
+              padding: EdgeInsets.fromLTRB(12, topPadding + 2, 6, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Top Bar: BrandHRMS title + Close button (✕)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Flexible(
+                        child: Text(
+                          'BrandHRMS',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      if (!isEmbedded)
+                        IconButton(
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                          tooltip: tr('cancel'),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+
+                  // Interactive Circular Profile Avatar with Camera Badge
+                  Stack(
+                    children: [
+                      InkWell(
+                        onTap: () => ProfileDetailsScreen._showAvatarOptionsModal(
+                          context,
+                          employeeId,
+                        ),
+                        borderRadius: BorderRadius.circular(32),
+                        child: Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: brandPrimary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                            image: hasCustom
+                                ? DecorationImage(
+                                    image: FileImage(
+                                      File(AvatarService.instance.avatarPath!),
+                                    ),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: hasCustom
+                              ? null
+                              : Center(
+                                  child: Text(
+                                    initial,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () =>
+                                ProfileDetailsScreen._showAvatarOptionsModal(
+                              context,
+                              employeeId,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: brandPrimary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1.5,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black26,
+                                    blurRadius: 3,
+                                    offset: Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.camera_alt_rounded,
+                                color: Colors.white,
+                                size: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+
+                  // Employee Full Name
+                  Text(
+                    fullName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+
+                  // Status Pill (Active/Inactive) + Role Badge
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: isActive
+                                      ? const Color(0xFF84CC16)
+                                      : const Color(0xFFF87171),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                isActive ? tr('active') : tr('inactive'),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          roleName,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.92),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildProfileCard(
     BuildContext context, {
-    required String initial,
     required bool isEmbedded,
   }) {
     return InkWell(
@@ -144,8 +390,8 @@ class BrandSideMenuDrawer extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 12,
+          horizontal: 12,
+          vertical: 14,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -162,67 +408,27 @@ class BrandSideMenuDrawer extends StatelessWidget {
             ),
           ],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Avatar Circle (Custom Photo or Deep Teal Initial)
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: brandPrimary,
-                shape: BoxShape.circle,
-                image: AvatarService.instance.hasCustomAvatar
-                    ? DecorationImage(
-                        image: FileImage(File(AvatarService.instance.avatarPath!)),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x220F9D8A),
-                    blurRadius: 4,
-                    offset: Offset(0, 1.5),
-                  ),
-                ],
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                tr('profile'),
+                style: const TextStyle(
+                  color: Color(0xFF0F172A),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              child: AvatarService.instance.hasCustomAvatar
-                  ? null
-                  : Center(
-                      child: Text(
-                        initial,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 8),
-
-            // Profile Title and Arrow Mark (Option B)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  tr('profile'),
-                  style: const TextStyle(
-                    color: Color(0xFF0F172A),
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(
-                  Icons.arrow_forward_rounded,
-                  color: brandPrimary,
-                  size: 15,
-                ),
-              ],
-            ),
-          ],
+              const SizedBox(width: 5),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                color: brandPrimary,
+                size: 16,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -790,4 +996,24 @@ class ProfileDetailsScreen extends StatelessWidget {
       },
     );
   }
+}
+
+class _CurvedHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    path.lineTo(0, size.height - 12);
+    path.quadraticBezierTo(
+      size.width / 2,
+      size.height + 4,
+      size.width,
+      size.height - 12,
+    );
+    path.lineTo(size.width, 0);
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }

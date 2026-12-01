@@ -14,20 +14,23 @@ import (
 )
 
 type authService struct {
-	employeeRepo  repository.EmployeeRepository
-	jwtSecret     string
-	jwtExpiration time.Duration
+	employeeRepo   repository.EmployeeRepository
+	attendanceRepo repository.AttendanceRepository
+	jwtSecret      string
+	jwtExpiration  time.Duration
 }
 
 func NewAuthService(
 	employeeRepo repository.EmployeeRepository,
+	attendanceRepo repository.AttendanceRepository,
 	jwtSecret string,
 	jwtExpiration time.Duration,
 ) AuthService {
 	return &authService{
-		employeeRepo:  employeeRepo,
-		jwtSecret:     jwtSecret,
-		jwtExpiration: jwtExpiration,
+		employeeRepo:   employeeRepo,
+		attendanceRepo: attendanceRepo,
+		jwtSecret:      jwtSecret,
+		jwtExpiration:  jwtExpiration,
 	}
 }
 
@@ -52,16 +55,45 @@ func (s *authService) Login(ctx context.Context, params LoginParams) (*AuthResul
 		return nil, err
 	}
 
-	// Device Binding Policy: One user one device disabled for now as requested
-	// If a device ID is provided, automatically update the device binding without locking
+	// One Device, One Login restriction is disabled:
+	// When already logged in on a previous device, auto-checkout any active attendance session
+	// before terminating the previous session and issuing a new token for this device.
+	isDifferentOrUnknownDevice := emp.ActiveSessionID != nil &&
+		(params.DeviceID == "" || emp.DeviceID == nil || *emp.DeviceID != params.DeviceID)
+
+	if isDifferentOrUnknownDevice && s.attendanceRepo != nil {
+		activeSession, attErr := s.attendanceRepo.GetActiveSession(ctx, emp.ID)
+		if attErr == nil && activeSession != nil {
+			now := time.Now().UTC()
+			gps := domain.GPSLocation{
+				Latitude:       activeSession.CheckInLatitude,
+				Longitude:      activeSession.CheckInLongitude,
+				AccuracyMeters: activeSession.CheckInAccuracyMeters,
+				CapturedAt:     now,
+				Address:        activeSession.CheckInAddress,
+			}
+			if endErr := activeSession.CompleteCheckoutWithReason(
+				now,
+				gps,
+				activeSession.CheckInDistanceMeters,
+				domain.CheckoutReasonAutoNewDeviceLogin,
+			); endErr != nil {
+				return nil, endErr
+			}
+			if updateErr := s.attendanceRepo.UpdateSession(ctx, activeSession); updateErr != nil {
+				return nil, updateErr
+			}
+		} else if attErr != nil && !errors.Is(attErr, domain.ErrNoActiveSession) {
+			return nil, attErr
+		}
+	}
+
 	if params.DeviceID != "" {
 		if emp.DeviceID == nil || *emp.DeviceID != params.DeviceID {
 			_ = s.employeeRepo.UpdateDeviceBinding(ctx, emp.ID, &params.DeviceID, &params.DeviceModel)
 			emp.DeviceID = &params.DeviceID
 			emp.DeviceModel = &params.DeviceModel
 		}
-	} else if emp.ActiveSessionID != nil && !params.Force {
-		return nil, domain.ErrDeviceAlreadyLoggedIn
 	}
 
 	newSessionID := uuid.New()

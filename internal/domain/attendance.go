@@ -25,8 +25,9 @@ const (
 type CheckoutReason string
 
 const (
-	CheckoutReasonManual            CheckoutReason = "MANUAL"
-	CheckoutReasonForceOutOfRadius CheckoutReason = "FORCE_CHECKOUT_OUT_OF_RADIUS"
+	CheckoutReasonManual             CheckoutReason = "MANUAL"
+	CheckoutReasonForceOutOfRadius   CheckoutReason = "FORCE_CHECKOUT_OUT_OF_RADIUS"
+	CheckoutReasonAutoNewDeviceLogin CheckoutReason = "AUTO_CHECKOUT_NEW_DEVICE_LOGIN"
 )
 
 // AttendanceSession represents a single mobile check-in to check-out session
