@@ -4,6 +4,7 @@ import '../services/ai_assistant_service.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../services/tts_service.dart';
+import '../services/tutorial_controller.dart';
 import '../services/voice_service.dart';
 
 enum VoiceOverlayState {
@@ -121,6 +122,28 @@ class _VoiceLeaveTopOverlayState extends State<VoiceLeaveTopOverlay>
   }
 
   Future<void> _preloadAndStart() async {
+    if (TutorialController.instance.isActive) {
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      if (mounted) {
+        setState(() {
+          _leaveTypes = TutorialController.instance.mockLeaveTypes;
+          _allBalances = TutorialController.instance.mockLeaveBalances;
+          _displayedBalances = _allBalances;
+          _spokenText = 'Apply sick leave tomorrow for fever';
+          _leaveTypeId = 'tut-lt-sl';
+          _leaveTypeName = 'Sick Leave';
+          _startDate = tomorrow;
+          _endDate = tomorrow;
+          _totalDays = 1.0;
+          _isHalfDay = false;
+          _reason = 'Fever and medical rest (Demo)';
+          _hasActiveDraft = true;
+          _botReply = 'Please confirm your 1-day Sick Leave request for tomorrow.';
+          _state = VoiceOverlayState.showingLeaveSummary;
+        });
+      }
+      return;
+    }
     try {
       final results = await Future.wait([
         ApiService.getLeaveTypes(),
@@ -807,6 +830,9 @@ class _VoiceLeaveTopOverlayState extends State<VoiceLeaveTopOverlay>
     return Material(
       color: Colors.transparent,
       child: Container(
+        key: TutorialController.instance.isActive
+            ? TutorialController.instance.voiceOverlayCardKey
+            : null,
         margin: EdgeInsets.fromLTRB(14, topPadding + 8, 14, 16),
         decoration: BoxDecoration(
           color: Colors.white,

@@ -6,6 +6,7 @@ import '../main.dart';
 import '../services/api_service.dart';
 import '../services/avatar_service.dart';
 import '../services/language_service.dart';
+import '../services/tutorial_controller.dart';
 
 /// Screen displayed if the 4th tab is embedded.
 class ProfileScreen extends StatelessWidget {
@@ -77,8 +78,13 @@ class BrandSideMenuDrawer extends StatelessWidget {
                         context,
                         isEmbedded: isEmbedded,
                       ),
+                      const SizedBox(height: 10),
 
-                      // Future menu options (like Settings, Help, etc.) can be plugged in here
+                      // 2. Interactive Automatic App Tutorial
+                      _buildTutorialCard(
+                        context,
+                        isEmbedded: isEmbedded,
+                      ),
                     ],
                   ),
                 ),
@@ -120,7 +126,8 @@ class BrandSideMenuDrawer extends StatelessWidget {
     required bool isEmbedded,
   }) {
     final topPadding = MediaQuery.of(context).padding.top;
-    final hasCustom = AvatarService.instance.hasCustomAvatar;
+    final hasCustom = !TutorialController.instance.isActive &&
+        AvatarService.instance.hasCustomAvatar;
 
     return ClipPath(
       clipper: _CurvedHeaderClipper(),
@@ -375,7 +382,12 @@ class BrandSideMenuDrawer extends StatelessWidget {
     BuildContext context, {
     required bool isEmbedded,
   }) {
-    return InkWell(
+    return _buildDrawerNavCard(
+      cardKey: (!isEmbedded && TutorialController.instance.isActive)
+          ? TutorialController.instance.moreDrawerProfileKey
+          : null,
+      label: tr('profile'),
+      icon: Icons.arrow_forward_rounded,
       onTap: () {
         if (!isEmbedded) {
           Navigator.of(context).pop(); // close endDrawer
@@ -386,6 +398,36 @@ class BrandSideMenuDrawer extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildTutorialCard(
+    BuildContext context, {
+    required bool isEmbedded,
+  }) {
+    return _buildDrawerNavCard(
+      label: tr('app_tutorial'),
+      leadingIcon: Icons.play_circle_outline_rounded,
+      icon: Icons.arrow_forward_rounded,
+      onTap: () {
+        if (!isEmbedded) {
+          Navigator.of(context).pop(); // close endDrawer
+        }
+        TutorialController.instance.startTutorial();
+      },
+    );
+  }
+
+  Widget _buildDrawerNavCard({
+    Key? cardKey,
+    required String label,
+    IconData? leadingIcon,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: cardKey,
+      onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         width: double.infinity,
@@ -413,17 +455,29 @@ class BrandSideMenuDrawer extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                tr('profile'),
-                style: const TextStyle(
-                  color: Color(0xFF0F172A),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
+              if (leadingIcon != null) ...[
+                Icon(
+                  leadingIcon,
+                  color: brandPrimary,
+                  size: 17,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               const SizedBox(width: 5),
-              const Icon(
-                Icons.arrow_forward_rounded,
+              Icon(
+                icon,
                 color: brandPrimary,
                 size: 16,
               ),
@@ -512,7 +566,8 @@ class ProfileDetailsScreen extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: primaryColor,
                                 shape: BoxShape.circle,
-                                image: AvatarService.instance.hasCustomAvatar
+                                image: (!TutorialController.instance.isActive &&
+                                        AvatarService.instance.hasCustomAvatar)
                                     ? DecorationImage(
                                         image: FileImage(
                                           File(AvatarService.instance.avatarPath!),
@@ -528,7 +583,8 @@ class ProfileDetailsScreen extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              child: AvatarService.instance.hasCustomAvatar
+                              child: (!TutorialController.instance.isActive &&
+                                      AvatarService.instance.hasCustomAvatar)
                                   ? null
                                   : Center(
                                       child: Text(
@@ -696,17 +752,25 @@ class ProfileDetailsScreen extends StatelessWidget {
                 const SizedBox(height: 16),
 
                 // App Preferences / Language Selection
-                _sectionCard(
-                  title: tr('language_preferences'),
-                  children: [
-                    _languageSelectionTile(context),
-                  ],
+                Container(
+                  key: TutorialController.instance.isActive
+                      ? TutorialController.instance.profileLanguageKey
+                      : null,
+                  child: _sectionCard(
+                    title: tr('language_preferences'),
+                    children: [
+                      _languageSelectionTile(context),
+                    ],
+                  ),
                 ),
 
                 const SizedBox(height: 16),
 
                 // Logout Button
                 SizedBox(
+                  key: TutorialController.instance.isActive
+                      ? TutorialController.instance.profileLogoutKey
+                      : null,
                   width: double.infinity,
                   height: 52,
                   child: OutlinedButton.icon(
@@ -885,7 +949,8 @@ class ProfileDetailsScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final hasCustom = AvatarService.instance.hasCustomAvatar;
+        final hasCustom = !TutorialController.instance.isActive &&
+        AvatarService.instance.hasCustomAvatar;
 
         return SafeArea(
           child: Padding(

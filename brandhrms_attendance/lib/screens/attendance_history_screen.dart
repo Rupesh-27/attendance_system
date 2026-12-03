@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/geocoding_service.dart';
 import '../services/language_service.dart';
+import '../services/tutorial_controller.dart';
 
 class AttendanceHistoryScreen extends StatefulWidget {
   const AttendanceHistoryScreen({super.key});
@@ -148,6 +149,16 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   }
 
   Future<void> _fetchHistory() async {
+    if (TutorialController.instance.isActive) {
+      if (mounted) {
+        setState(() {
+          _records = TutorialController.instance.mockAttendanceHistory;
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
@@ -1490,6 +1501,9 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     final mins = (totalDurationSec % 3600) ~/ 60;
 
     return Container(
+      key: TutorialController.instance.isActive
+          ? TutorialController.instance.historySummaryKey
+          : null,
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(

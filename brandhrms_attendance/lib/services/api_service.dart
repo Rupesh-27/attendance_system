@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tutorial_controller.dart';
 
 class EmployeeProfile {
   final String id;
@@ -412,6 +413,14 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> login(String identifier, String password, {bool force = true, String? deviceId, String? deviceModel}) async {
+    if (TutorialController.instance.isActive) {
+      authToken = 'tutorial_mock_token';
+      currentEmployee = TutorialController.instance.mockEmployee;
+      return {
+        'success': true,
+        'data': {'accessToken': 'tutorial_mock_token'},
+      };
+    }
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/auth/login'),
@@ -454,6 +463,9 @@ class ApiService {
   }
 
   static Future<bool> tryAutoLogin() async {
+    if (TutorialController.instance.isActive) {
+      return false;
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedToken = prefs.getString(_prefTokenKey);
@@ -476,6 +488,10 @@ class ApiService {
   }
 
   static Future<EmployeeProfile?> getProfile() async {
+    if (TutorialController.instance.isActive) {
+      currentEmployee = TutorialController.instance.mockEmployee;
+      return currentEmployee;
+    }
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/me'),
@@ -495,6 +511,10 @@ class ApiService {
   }
 
   static Future<AssignedOffice?> getAssignedOffice() async {
+    if (TutorialController.instance.isActive) {
+      assignedOffice = TutorialController.instance.mockOffice;
+      return assignedOffice;
+    }
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/offices/assigned'),
@@ -519,6 +539,16 @@ class ApiService {
     required double accuracyMeters,
     String? address,
   }) async {
+    if (TutorialController.instance.isActive) {
+      return {
+        'success': true,
+        'attendanceId': 'tut-att-today',
+        'status': 'CHECKED_IN',
+        'distanceMeters': 4.2,
+        'allowedRadiusMeters': 10.0,
+        'serverTime': DateTime.now().toUtc().toIso8601String(),
+      };
+    }
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/attendance/check-in'),
@@ -566,6 +596,17 @@ class ApiService {
     required double accuracyMeters,
     String? address,
   }) async {
+    if (TutorialController.instance.isActive) {
+      return {
+        'success': true,
+        'attendanceId': 'tut-att-today',
+        'status': 'COMPLETED',
+        'distanceMeters': 3.8,
+        'allowedRadiusMeters': 10.0,
+        'durationSeconds': 29700,
+        'serverTime': DateTime.now().toUtc().toIso8601String(),
+      };
+    }
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/attendance/check-out'),
@@ -669,6 +710,7 @@ class ApiService {
   }
 
   static Future<bool> recordBreachWarning({DateTime? breachedAt}) async {
+    if (TutorialController.instance.isActive) return true;
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/attendance/breach-warning'),
@@ -685,6 +727,7 @@ class ApiService {
   }
 
   static Future<bool> clearBreachWarning() async {
+    if (TutorialController.instance.isActive) return true;
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/attendance/clear-breach'),
@@ -698,6 +741,10 @@ class ApiService {
   }
 
   static Future<SystemSettings?> getSettings() async {
+    if (TutorialController.instance.isActive) {
+      systemSettings = TutorialController.instance.mockSettings;
+      return systemSettings;
+    }
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/settings'),
@@ -716,6 +763,9 @@ class ApiService {
   }
 
   static Future<List<AttendanceRecord>> getHistory({String? from, String? to}) async {
+    if (TutorialController.instance.isActive) {
+      return TutorialController.instance.mockAttendanceHistory;
+    }
     try {
       String endpoint = '$baseUrl/attendance/me';
       List<String> queryParams = ['pageSize=50'];
@@ -743,6 +793,9 @@ class ApiService {
   }
 
   static Future<TodayStatusResult?> getTodayStatus() async {
+    if (TutorialController.instance.isActive) {
+      return TutorialController.instance.mockTodayStatus;
+    }
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/attendance/today-status'),
@@ -762,6 +815,9 @@ class ApiService {
 
   // Leave Management APIs
   static Future<List<LeaveType>> getLeaveTypes() async {
+    if (TutorialController.instance.isActive) {
+      return TutorialController.instance.mockLeaveTypes;
+    }
     try {
       final response = await http.get(
         Uri.parse('$baseUrl/leave/types'),
@@ -780,6 +836,9 @@ class ApiService {
   }
 
   static Future<List<EmployeeLeaveBalance>> getLeaveBalances({int? year}) async {
+    if (TutorialController.instance.isActive) {
+      return TutorialController.instance.mockLeaveBalances;
+    }
     try {
       String endpoint = '$baseUrl/leave/balances';
       if (year != null) {
@@ -1013,6 +1072,9 @@ class ApiService {
   }
 
   static Future<List<LeaveApplication>> getMyLeaveApplications({String? status}) async {
+    if (TutorialController.instance.isActive) {
+      return TutorialController.instance.mockLeaveApplications;
+    }
     try {
       String endpoint = '$baseUrl/leave/my-applications';
       if (status != null && status.isNotEmpty) {
@@ -1035,6 +1097,7 @@ class ApiService {
   }
 
   static Future<bool> cancelLeaveApplication(String id) async {
+    if (TutorialController.instance.isActive) return true;
     try {
       final response = await http.post(
         Uri.parse('$baseUrl/leave/$id/cancel'),
@@ -1100,6 +1163,7 @@ class ApiService {
   }
 
   static Future<void> logout() async {
+    if (TutorialController.instance.isActive) return;
     try {
       if (authToken != null) {
         await http.post(

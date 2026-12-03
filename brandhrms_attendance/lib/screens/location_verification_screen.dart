@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import '../services/api_service.dart';
 import '../services/geocoding_service.dart';
 import '../services/language_service.dart';
+import '../services/tutorial_controller.dart';
 
 class LocationVerificationScreen extends StatefulWidget {
   final bool isCheckOut;
@@ -30,8 +31,19 @@ class _LocationVerificationScreenState
   @override
   void initState() {
     super.initState();
-    locationStatus = tr('location_not_checked');
-    locationDetails = tr('tap_button_to_verify');
+    if (TutorialController.instance.isActive) {
+      isChecking = false;
+      isSuccess = true;
+      locationStatus = tr('checked_in');
+      locationDetails =
+          'Coordinates: 13.082700, 80.270700\n'
+          '${tr('accuracy')}: ±5.0m\n'
+          '${tr('distance_to_office')}: 4.2m / 10m\n'
+          '131 Lakeview Street, Tambaram, Chennai';
+    } else {
+      locationStatus = tr('location_not_checked');
+      locationDetails = tr('tap_button_to_verify');
+    }
   }
 
   Future<void> verifyLocation() async {
@@ -351,6 +363,9 @@ class _LocationVerificationScreenState
                 const SizedBox(height: 14),
 
                 Container(
+                  key: TutorialController.instance.isActive
+                      ? TutorialController.instance.locVerifyCardKey
+                      : null,
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(

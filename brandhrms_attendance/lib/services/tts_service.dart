@@ -9,6 +9,8 @@ class TtsService {
   bool _isSpeaking = false;
   bool _isMuted = false;
   bool _isInitialized = false;
+  String? _lastLocale;
+  VoidCallback? onSpeechCompleted;
 
   bool get isSpeaking => _isSpeaking;
   bool get isMuted => _isMuted;
@@ -40,6 +42,7 @@ class TtsService {
 
       _flutterTts.setCompletionHandler(() {
         _isSpeaking = false;
+        onSpeechCompleted?.call();
       });
 
       _flutterTts.setCancelHandler(() {
@@ -49,6 +52,7 @@ class TtsService {
       _flutterTts.setErrorHandler((msg) {
         _isSpeaking = false;
         debugPrint('[TTS ERROR] $msg');
+        onSpeechCompleted?.call();
       });
 
       _isInitialized = true;
@@ -66,15 +70,21 @@ class TtsService {
       if (cleanText.isEmpty) return;
 
       final locale = _mapLocale(languageCode);
-      await _flutterTts.setLanguage(locale);
+      if (_lastLocale != locale) {
+        await _flutterTts.setLanguage(locale);
+        _lastLocale = locale;
+      }
 
-      // Stop any active speech before starting new phrase
-      await _flutterTts.stop();
+      // Stop active speech only if currently speaking
+      if (_isSpeaking) {
+        await _flutterTts.stop();
+      }
       _isSpeaking = true;
       await _flutterTts.speak(cleanText);
     } catch (e) {
       _isSpeaking = false;
       debugPrint('[TTS SPEAK ERROR] $e');
+      onSpeechCompleted?.call();
     }
   }
 

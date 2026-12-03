@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import '../services/api_service.dart';
 import '../services/geocoding_service.dart';
 import '../services/location_monitor_service.dart';
+import '../services/tutorial_controller.dart';
 import 'attendance_history_screen.dart';
 import 'leave_management_screen.dart';
 import 'profile_screen.dart';
@@ -277,10 +278,68 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     LocationMonitorService.instance.addListener(_onLocationMonitorChanged);
     LanguageService.instance.addListener(_onLanguageChanged);
     ApiService.onSessionTerminated = _onSessionTerminated;
+    if (TutorialController.instance.isActive) {
+      final tut = TutorialController.instance;
+      tut.onDashboardSelectTab = _selectTabForTutorial;
+      tut.onDashboardOpenDrawer = () {
+        if (mounted) _scaffoldKey.currentState?.openEndDrawer();
+      };
+      tut.onDashboardOpenBot = () {
+        if (mounted) _openHelpBot(context);
+      };
+      tut.onDashboardOpenVoice = () {
+        if (mounted) _openVoiceOverlay(context);
+      };
+      tut.onDashboardRefresh = () {
+        if (mounted) _syncTutorialMockDashboard();
+      };
+    }
     DashboardScreen.pickNewQuote();
     _currentTimeString = _getRealTimeClock();
     _startLiveTimer();
     _loadDashboardData();
+  }
+
+  void _syncTutorialMockDashboard() {
+    if (!mounted) return;
+    final tut = TutorialController.instance;
+    final status = tut.mockTodayStatus;
+    ApiService.currentEmployee = tut.mockEmployee;
+    ApiService.assignedOffice = tut.mockOffice;
+    ApiService.systemSettings = tut.mockSettings;
+
+    setState(() {
+      _todaySessions = status.todaySessions;
+      _isCheckedIn = tut.mockCheckedIn;
+      _currentSessionCheckIn = status.activeSession?.checkInTime.toLocal();
+      _accumulatedSeconds = tut.mockWorkSeconds;
+      _totalWorkSeconds = tut.mockWorkSeconds;
+      _monthlyAccumulatedSeconds = 518400;
+      _monthlyWorkSeconds = 518400 + tut.mockWorkSeconds;
+      _completedBreakSeconds = 0;
+      _totalBreakSeconds = 0;
+      _lastCheckOutTime = null;
+      _isCarriedOver = false;
+      _attendanceDay = status.attendanceDay;
+      _isOnLeave = false;
+      _approvedLeave = null;
+      _isLoading = false;
+    });
+    _syncLocationStatusWithSession();
+  }
+
+  void _selectTabForTutorial(int index) {
+    if (!mounted) return;
+    setState(() {
+      _selectedTabIndex = index;
+    });
+    if (index == 0) {
+      _syncTutorialMockDashboard();
+    } else if (index == 1) {
+      _historyKey.currentState?.fetchHistory();
+    } else if (index == 2) {
+      _leaveKey.currentState?.refreshData();
+    }
   }
 
   @override
@@ -291,12 +350,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     if (ApiService.onSessionTerminated == _onSessionTerminated) {
       ApiService.onSessionTerminated = null;
     }
+    if (TutorialController.instance.onDashboardSelectTab == _selectTabForTutorial) {
+      TutorialController.instance.onDashboardSelectTab = null;
+      TutorialController.instance.onDashboardOpenDrawer = null;
+      TutorialController.instance.onDashboardOpenBot = null;
+      TutorialController.instance.onDashboardOpenVoice = null;
+      TutorialController.instance.onDashboardRefresh = null;
+    }
     _liveTimer?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
+    if (TutorialController.instance.isActive) return;
     if (state == AppLifecycleState.resumed) {
       await LocationMonitorService.instance.refreshPermissionStatus();
       if (_isCheckedIn && ApiService.isLocationAttendanceRequired) {
@@ -309,6 +376,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   bool _isSessionTerminating = false;
 
   void _onSessionTerminated() {
+    if (TutorialController.instance.isActive) return;
     if (!mounted || _isSessionTerminating) return;
     _isSessionTerminating = true;
     _liveTimer?.cancel();
@@ -359,6 +427,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   void _onLocationMonitorChanged() {
+    if (TutorialController.instance.isActive) return;
     if (!mounted) return;
     _syncLocationStatusWithSession();
   }
@@ -596,7 +665,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
           _currentTimeString = _getRealTimeClock();
 
-          if (_isCheckedIn && _currentSessionCheckIn != null) {
+          if (TutorialController.instance.isActive) {
+            _totalWorkSeconds = TutorialController.instance.mockWorkSeconds;
+            _monthlyWorkSeconds = 518400 + _totalWorkSeconds;
+          } else if (_isCheckedIn && _currentSessionCheckIn != null) {
             final currentElapsed =
                 DateTime.now().difference(_currentSessionCheckIn!).inSeconds;
             final activeSec = currentElapsed > 0 ? currentElapsed : 0;
@@ -615,6 +687,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Future<void> _loadDashboardData() async {
     DashboardScreen.pickNewQuote();
+    if (TutorialController.instance.isActive) {
+      _syncTutorialMockDashboard();
+      return;
+    }
     setState(() => _isLoading = true);
 
     try {
@@ -747,7 +823,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             _totalWorkSeconds = _accumulatedSeconds + activeSec;
             _monthlyWorkSeconds = _monthlyAccumulatedSeconds + activeSec;
 
-            if (ApiService.isLocationAttendanceRequired) {
+            if (TutorialController.instance.isActive) {
+              // Tutorial runs mock geofence/breach state without starting live GPS streams
+            } else if (ApiService.isLocationAttendanceRequired) {
               LocationMonitorService.instance.startMonitoring(
                 onForceCheckoutCallback: _showForceCheckoutDialog,
                 initialBreachTime: activeSession.initialOutOfRadiusAt,
@@ -763,7 +841,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             _totalWorkSeconds = _accumulatedSeconds;
             _monthlyWorkSeconds = _monthlyAccumulatedSeconds;
 
-            LocationMonitorService.instance.stopMonitoring();
+            if (!TutorialController.instance.isActive) {
+              LocationMonitorService.instance.stopMonitoring();
+            }
 
             if (wasCheckedInLocally &&
                 displayTodaySessions.isNotEmpty &&
@@ -806,7 +886,35 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         return;
       }
 
-      if (monitor.state == BreachState.warning) {
+      final tut = TutorialController.instance;
+      if (tut.isActive && tut.mockBreachWarning) {
+        final dist = tut.mockDistanceMeters;
+        final rad = office?.radiusMeters ?? 10.0;
+        setState(() {
+          _locationStatus = 'Warning';
+          _locationStatusBadge = 'Outside Radius';
+          _locationStatusSubtext =
+              'Outside boundary (${dist.toStringAsFixed(1)}m / ${rad.toStringAsFixed(0)}m) • Auto-checkout in ${tut.formattedMockCountdown}';
+          _locationStatusColor = const Color(0xFFDC2626);
+          _locationStatusBg = const Color(0xFFFEE2E2);
+          _locationStatusBorder = const Color(0xFFFCA5A5);
+          _locationStatusIcon = Icons.warning_amber_rounded;
+        });
+        return;
+      } else if (tut.isActive && tut.mockGpsDisabled) {
+        setState(() {
+          _locationStatus = 'GPS Lost';
+          _locationStatusBadge = 'GPS Off';
+          _locationStatusSubtext = 'Please ensure Location / GPS is turned ON';
+          _locationStatusColor = const Color(0xFFD97706);
+          _locationStatusBg = const Color(0xFFFFFBEB);
+          _locationStatusBorder = const Color(0xFFFCD34D);
+          _locationStatusIcon = Icons.location_disabled_rounded;
+        });
+        return;
+      }
+
+      if (!tut.isActive && monitor.state == BreachState.warning) {
         final dist = monitor.lastDistanceMeters ?? 0.0;
         final rad = monitor.allowedRadiusMeters ?? 10.0;
         setState(() {
@@ -820,7 +928,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           _locationStatusIcon = Icons.warning_amber_rounded;
         });
         return;
-      } else if (monitor.state == BreachState.gpsDisabled) {
+      } else if (!tut.isActive && monitor.state == BreachState.gpsDisabled) {
         setState(() {
           _locationStatus = 'GPS Lost';
           _locationStatusBadge = 'GPS Off';
@@ -918,10 +1026,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       return '${tr('on_approved_leave')}: $leaveType • ${tr('checkin_blocked_on_leave')}';
     }
     if (_locationStatusSubtext.contains('Outside boundary')) {
+      final tut = TutorialController.instance;
       final monitor = LocationMonitorService.instance;
-      final dist = monitor.lastDistanceMeters ?? 0.0;
-      final rad = monitor.allowedRadiusMeters ?? 10.0;
-      return '${tr('outside_boundary')} (${LanguageService.formatDecimal(dist, fractionDigits: 1)}m / ${LanguageService.formatDecimal(rad, fractionDigits: 0)}m) • ${tr('auto_checkout_in')} ${monitor.formattedCountdown}';
+      final dist = tut.isActive ? tut.mockDistanceMeters : (monitor.lastDistanceMeters ?? 0.0);
+      final rad = tut.isActive ? 10.0 : (monitor.allowedRadiusMeters ?? 10.0);
+      final countdown = tut.isActive ? tut.formattedMockCountdown : monitor.formattedCountdown;
+      return '${tr('outside_boundary')} (${LanguageService.formatDecimal(dist, fractionDigits: 1)}m / ${LanguageService.formatDecimal(rad, fractionDigits: 0)}m) • ${tr('auto_checkout_in')} $countdown';
     }
     if (_locationStatusSubtext.contains('Location will be validated') ||
         _locationStatusSubtext.contains('validate_upon_checkin')) {
@@ -1305,6 +1415,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     left: _botX,
                     top: _botY,
                     child: GestureDetector(
+                      key: TutorialController.instance.isActive
+                          ? TutorialController.instance.dashboardBotIconKey
+                          : null,
                       onPanUpdate: (details) {
                         setState(() {
                           _botX = (_botX! + details.delta.dx)
@@ -1321,6 +1434,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     left: _micX,
                     top: _micY,
                     child: GestureDetector(
+                      key: TutorialController.instance.isActive
+                          ? TutorialController.instance.dashboardMicIconKey
+                          : null,
                       onPanUpdate: (details) {
                         setState(() {
                           _micX = (_micX! + details.delta.dx)
@@ -1507,11 +1623,27 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   Widget _buildLocationBreachWarningBanner(BuildContext context) {
+    final tut = TutorialController.instance;
     final monitor = LocationMonitorService.instance;
-    if (monitor.state == BreachState.warning) {
-      final dist = monitor.lastDistanceMeters ?? 0.0;
-      final radius = monitor.allowedRadiusMeters ?? 10.0;
+    final bool isBreachWarning = tut.isActive
+        ? tut.mockBreachWarning
+        : monitor.state == BreachState.warning;
+    final bool isGpsDisabled = tut.isActive
+        ? tut.mockGpsDisabled
+        : monitor.state == BreachState.gpsDisabled;
+
+    if (isBreachWarning) {
+      final dist = tut.isActive
+          ? tut.mockDistanceMeters
+          : (monitor.lastDistanceMeters ?? 0.0);
+      final radius = tut.isActive
+          ? 10.0
+          : (monitor.allowedRadiusMeters ?? 10.0);
+      final countdown = tut.isActive
+          ? tut.formattedMockCountdown
+          : monitor.formattedCountdown;
       return Container(
+        key: tut.isActive ? tut.dashboardBreachBannerKey : null,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
@@ -1560,7 +1692,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          monitor.formattedCountdown,
+                          countdown,
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -1585,8 +1717,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           ],
         ),
       );
-    } else if (monitor.state == BreachState.gpsDisabled) {
+    } else if (isGpsDisabled) {
       return Container(
+        key: tut.isActive ? tut.dashboardBreachBannerKey : null,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
@@ -1733,6 +1866,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     final mins = (_totalWorkSeconds % 3600) ~/ 60;
 
     return _card(
+      cardKey: TutorialController.instance.isActive
+          ? TutorialController.instance.dashboardAttendanceCardKey
+          : null,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1959,6 +2095,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           ],
           const SizedBox(height: 12),
           SizedBox(
+            key: TutorialController.instance.isActive
+                ? TutorialController.instance.dashboardCheckInButtonKey
+                : null,
             width: double.infinity,
             height: 48,
             child: FilledButton.icon(
@@ -2128,6 +2267,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Widget _officeCard(String officeName) {
     return _card(
+      cardKey: TutorialController.instance.isActive
+          ? TutorialController.instance.dashboardOfficeCardKey
+          : null,
       child: Row(
         children: [
           const Icon(Icons.business, color: primaryColor, size: 35),
@@ -2152,6 +2294,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Widget _locationCard() {
     return _card(
+      cardKey: TutorialController.instance.isActive
+          ? TutorialController.instance.dashboardGeofenceCardKey
+          : null,
       child: Row(
         children: [
           Container(
@@ -2553,8 +2698,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _card({required Widget child, EdgeInsetsGeometry? padding}) {
+  Widget _card({Key? cardKey, required Widget child, EdgeInsetsGeometry? padding}) {
     return Container(
+      key: cardKey,
       width: double.infinity,
       padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(

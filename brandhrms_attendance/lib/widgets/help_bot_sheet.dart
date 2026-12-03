@@ -4,6 +4,7 @@ import '../services/ai_assistant_service.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../services/tts_service.dart';
+import '../services/tutorial_controller.dart';
 import '../services/voice_service.dart';
 
 class HelpBotSheet extends StatefulWidget {
@@ -37,6 +38,32 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
   void initState() {
     super.initState();
     TtsService.instance.init();
+    if (TutorialController.instance.isActive) {
+      _leaveTypes = TutorialController.instance.mockLeaveTypes;
+      _balances = TutorialController.instance.mockLeaveBalances;
+      _messages.clear();
+      _messages.addAll([
+        {
+          'sender': 'bot',
+          'type': 'text',
+          'text': _getWelcomeMessage(LanguageService.instance.currentCode),
+          'time': _formatTime(DateTime.now()),
+        },
+        {
+          'sender': 'user',
+          'type': 'text',
+          'text': 'How many sick leave days do I have?',
+          'time': _formatTime(DateTime.now()),
+        },
+        {
+          'sender': 'bot',
+          'type': 'text',
+          'text': 'You have 7.0 Sick Leave, 10.0 Casual Leave, and 12.0 Paid Leave days remaining.',
+          'time': _formatTime(DateTime.now()),
+        },
+      ]);
+      return;
+    }
     AiAssistantService.instance.ensureUserSession(ApiService.currentEmployee?.id);
     final lang = LanguageService.instance.currentCode;
     if (_messages.isEmpty) {
@@ -66,7 +93,9 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
 
   @override
   void dispose() {
-    TtsService.instance.stop();
+    if (!TutorialController.instance.isActive) {
+      TtsService.instance.stop();
+    }
     if (_isRecording) {
       VoiceService.instance.cancelRecording();
     }
@@ -1531,6 +1560,9 @@ class _HelpBotSheetState extends State<HelpBotSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Container(
+        key: TutorialController.instance.isActive
+            ? TutorialController.instance.aiBotSheetKey
+            : null,
         height: MediaQuery.of(context).size.height * 0.82,
         decoration: const BoxDecoration(
           color: Color(0xFFF8FAFC),

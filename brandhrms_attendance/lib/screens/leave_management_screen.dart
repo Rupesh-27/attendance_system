@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../services/api_service.dart';
 import '../services/language_service.dart';
+import '../services/tutorial_controller.dart';
 
 String _formatDate(DateTime dt) {
   final monthKey = 'month_${dt.month}';
@@ -47,10 +48,42 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
   @override
   void initState() {
     super.initState();
+    if (TutorialController.instance.isActive) {
+      TutorialController.instance.onLeaveSelectTab = _selectTabForTutorial;
+    }
     refreshData();
   }
 
+  void _selectTabForTutorial(int tabIndex) {
+    if (!mounted) return;
+    setState(() {
+      _activeTabIndex = tabIndex;
+      _selectedStatusFilter = 'ALL';
+      _selectedLeaveTypeFilter = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    if (TutorialController.instance.onLeaveSelectTab == _selectTabForTutorial) {
+      TutorialController.instance.onLeaveSelectTab = null;
+    }
+    super.dispose();
+  }
+
   Future<void> refreshData() async {
+    if (TutorialController.instance.isActive) {
+      if (mounted) {
+        setState(() {
+          _leaveTypes = TutorialController.instance.mockLeaveTypes;
+          _balances = TutorialController.instance.mockLeaveBalances;
+          _myApplications = TutorialController.instance.mockLeaveApplications;
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
       final typesFuture = ApiService.getLeaveTypes();
@@ -102,6 +135,9 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        key: TutorialController.instance.isActive
+            ? TutorialController.instance.leaveApplyFabKey
+            : null,
         onPressed: _openApplyLeaveModal,
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
@@ -305,11 +341,17 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
         ),
         const SizedBox(height: 12),
 
-        ..._balances.asMap().entries.map((entry) {
-          final index = entry.key;
-          final bal = entry.value;
-          return _buildDetailedBalanceCard(bal, index);
-        }),
+        Column(
+          key: TutorialController.instance.isActive
+              ? TutorialController.instance.leaveBalancesKey
+              : null,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _balances
+              .asMap()
+              .entries
+              .map((entry) => _buildDetailedBalanceCard(entry.value, entry.key))
+              .toList(),
+        ),
       ],
     );
   }

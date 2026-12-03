@@ -6,6 +6,8 @@ import 'services/api_service.dart';
 import 'services/avatar_service.dart';
 import 'services/language_service.dart';
 import 'services/device_service.dart';
+import 'services/tutorial_controller.dart';
+import 'widgets/tutorial_overlay.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +25,7 @@ class BrandHrmsApp extends StatelessWidget {
       animation: LanguageService.instance,
       builder: (context, _) {
         return MaterialApp(
+          navigatorKey: TutorialController.navigatorKey,
           title: 'BrandHRMS',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
@@ -59,7 +62,12 @@ class BrandHrmsApp extends StatelessWidget {
             );
             return MediaQuery(
               data: mediaQuery.copyWith(textScaler: clampedScaler),
-              child: child!,
+              child: Stack(
+                children: [
+                  child!,
+                  const TutorialOverlay(),
+                ],
+              ),
             );
           },
           home: const AuthGateScreen(),
@@ -156,7 +164,20 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _loadSavedCredentials();
+    if (TutorialController.instance.isActive) {
+      TutorialController.instance.onLoginFillCredentials = _fillTutorialCredentials;
+    } else {
+      _loadSavedCredentials();
+    }
+  }
+
+  void _fillTutorialCredentials(String code, String password) {
+    if (!mounted) return;
+    setState(() {
+      employeeIdController.text = code;
+      passwordController.text = password;
+      rememberMe = true;
+    });
   }
 
   Future<void> _loadSavedCredentials() async {
@@ -179,6 +200,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    if (TutorialController.instance.onLoginFillCredentials == _fillTutorialCredentials) {
+      TutorialController.instance.onLoginFillCredentials = null;
+    }
     employeeIdController.dispose();
     passwordController.dispose();
     super.dispose();
@@ -368,34 +392,44 @@ class _LoginScreenState extends State<LoginScreen> {
 
               const SizedBox(height: 40),
 
-              TextField(
-                controller: employeeIdController,
-                decoration: InputDecoration(
-                  labelText: tr('employee_id_or_email'),
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              TextField(
-                controller: passwordController,
-                obscureText: obscurePassword,
-                decoration: InputDecoration(
-                  labelText: tr('password'),
-                  border: const OutlineInputBorder(),
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
-                    onPressed: () {
-                      setState(() {
-                        obscurePassword = !obscurePassword;
-                      });
-                    },
-                    icon: Icon(
-                      obscurePassword ? Icons.visibility_off : Icons.visibility,
+              Container(
+                key: TutorialController.instance.isActive
+                    ? TutorialController.instance.loginFormKey
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: employeeIdController,
+                      decoration: InputDecoration(
+                        labelText: tr('employee_id_or_email'),
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.person_outline),
+                      ),
                     ),
-                  ),
+
+                    const SizedBox(height: 20),
+
+                    TextField(
+                      controller: passwordController,
+                      obscureText: obscurePassword,
+                      decoration: InputDecoration(
+                        labelText: tr('password'),
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          onPressed: () {
+                            setState(() {
+                              obscurePassword = !obscurePassword;
+                            });
+                          },
+                          icon: Icon(
+                            obscurePassword ? Icons.visibility_off : Icons.visibility,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -441,6 +475,9 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 24),
 
               SizedBox(
+                key: TutorialController.instance.isActive
+                    ? TutorialController.instance.loginButtonKey
+                    : null,
                 height: 52,
                 child: FilledButton(
                   onPressed: isLoading ? null : login,
