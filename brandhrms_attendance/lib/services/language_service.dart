@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/backend_config.dart';
+import 'api_service.dart';
 
 enum AppLanguage {
   german('de', 'German', 'Deutsch', '🇩🇪'),
@@ -55,6 +60,9 @@ class LanguageService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLanguageKey, language.code);
     } catch (_) {}
+    if (BackendConfig.instance.isBrandHrms) {
+      unawaited(ApiService.syncBrandHrmsLanguage(language.code));
+    }
   }
 
   static void showLanguagePickerModal(BuildContext context) {
@@ -985,6 +993,30 @@ class LanguageService extends ChangeNotifier {
       'tut_previous': 'Previous',
       'tut_next': 'Next',
       'tut_finish': 'Finish',
+      'mode_standalone': 'Standalone',
+      'mode_brandhrms_sandbox': 'BrandHRMS Sandbox',
+      'hrms_unread': 'unread',
+      'hrms_permissions': 'Permissions',
+      'hrms_regularization': 'Regularization',
+      'hrms_reporting_manager': 'Reporting Manager',
+      'hrms_permission_types': 'Permission Types',
+      'hrms_open': 'Open',
+      'hrms_closed': 'Closed',
+      'hrms_no_records': 'No records found',
+      'hrms_department': 'Department',
+      'hrms_designation': 'Designation',
+      'hrms_company': 'Company',
+      'hrms_portal_title': 'BrandHRMS Mode',
+      'hrms_open_portal': 'Open Web Portal',
+      'hrms_checkin_notice': 'Mobile Check-in / Check-out in BrandHRMS mode awaits product approval. Please mark attendance via the BrandHRMS Web Portal.',
+      'hrms_leave_portal_notice': 'In-app Leave Apply & Cancel are disabled in BrandHRMS Phase 1. Please manage leaves on the BrandHRMS Web Portal.',
+      'hrms_ai_voice_notice': 'Voice Leave and AI Help Bot require in-app Leave Apply, which is excluded in BrandHRMS Phase 1.',
+      'hrms_session_expired_msg': 'Your BrandHRMS session has expired. Please log in again.',
+      'hrms_apply_permission': 'Apply Permission',
+      'hrms_permission_type': 'Permission Type',
+      'hrms_from_time': 'From Time',
+      'hrms_to_time': 'To Time',
+      'hrms_remarks': 'Remarks (Optional)',
       'tut_badge_auth': 'Authentication',
       'tut_badge_dashboard': 'Dashboard',
       'tut_badge_geofence': 'Geofencing',
@@ -1560,6 +1592,30 @@ class LanguageService extends ChangeNotifier {
       'tut_previous': 'Zurück',
       'tut_next': 'Weiter',
       'tut_finish': 'Fertig',
+      'mode_standalone': 'Eigenständig',
+      'mode_brandhrms_sandbox': 'BrandHRMS Sandbox',
+      'hrms_unread': 'ungelesen',
+      'hrms_permissions': 'Berechtigungen',
+      'hrms_regularization': 'Korrektur',
+      'hrms_reporting_manager': 'Vorgesetzter',
+      'hrms_permission_types': 'Berechtigungsarten',
+      'hrms_open': 'Offen',
+      'hrms_closed': 'Geschlossen',
+      'hrms_no_records': 'Keine Einträge gefunden',
+      'hrms_department': 'Abteilung',
+      'hrms_designation': 'Position',
+      'hrms_company': 'Unternehmen',
+      'hrms_portal_title': 'BrandHRMS-Modus',
+      'hrms_open_portal': 'Webportal öffnen',
+      'hrms_checkin_notice': 'Mobiles Ein-/Ausstempeln im BrandHRMS-Modus wartet auf Produktfreigabe. Bitte nutzen Sie das BrandHRMS-Webportal.',
+      'hrms_leave_portal_notice': 'Urlaubsanträge in der App sind in Phase 1 deaktiviert. Bitte verwalten Sie Ihren Urlaub im BrandHRMS-Webportal.',
+      'hrms_ai_voice_notice': 'Sprach-Urlaub und KI-Bot erfordern In-App-Urlaubsanträge und sind in Phase 1 nicht aktiviert.',
+      'hrms_session_expired_msg': 'Ihre BrandHRMS-Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.',
+      'hrms_apply_permission': 'Berechtigung beantragen',
+      'hrms_permission_type': 'Berechtigungsart',
+      'hrms_from_time': 'Von Uhrzeit',
+      'hrms_to_time': 'Bis Uhrzeit',
+      'hrms_remarks': 'Bemerkungen (Optional)',
       'tut_badge_auth': 'Anmeldung',
       'tut_badge_dashboard': 'Übersicht',
       'tut_badge_geofence': 'Geofencing',
@@ -2135,6 +2191,30 @@ class LanguageService extends ChangeNotifier {
       'tut_previous': 'Назад',
       'tut_next': 'Далей',
       'tut_finish': 'Завяршыць',
+      'mode_standalone': 'Аўтаномны',
+      'mode_brandhrms_sandbox': 'BrandHRMS Sandbox',
+      'hrms_unread': 'непрачытана',
+      'hrms_permissions': 'Дазволы',
+      'hrms_regularization': 'Карэкціроўка',
+      'hrms_reporting_manager': 'Кіраўнік',
+      'hrms_permission_types': 'Тыпы дазволаў',
+      'hrms_open': 'Адкрытыя',
+      'hrms_closed': 'Закрытыя',
+      'hrms_no_records': 'Запісаў не знойдзена',
+      'hrms_department': 'Аддзел',
+      'hrms_designation': 'Пасада',
+      'hrms_company': 'Кампанія',
+      'hrms_portal_title': 'Рэжым BrandHRMS',
+      'hrms_open_portal': 'Адкрыць вэб-партал',
+      'hrms_checkin_notice': 'Мабільная адзнака ўваходу/выхаду ў рэжыме BrandHRMS чакае ўзгаднення. Калі ласка, выкарыстоўвайце вэб-партал BrandHRMS.',
+      'hrms_leave_portal_notice': 'Падача і адмена адпачынкаў у праграме адключаны ў 1-й фазе BrandHRMS. Выкарыстоўвайце вэб-партал BrandHRMS.',
+      'hrms_ai_voice_notice': 'Галасавы памочнік і ШІ-бот патрабуюць падачы адпачынкаў у праграме, якая выключана ў 1-й фазе BrandHRMS.',
+      'hrms_session_expired_msg': 'Тэрмін дзеяння вашай сесіі BrandHRMS скончыўся. Калі ласка, увайдзіце зноў.',
+      'hrms_apply_permission': 'Запытаць дазвол',
+      'hrms_permission_type': 'Тып дазволу',
+      'hrms_from_time': 'Час пачатку',
+      'hrms_to_time': 'Час заканчэння',
+      'hrms_remarks': 'Заўвагі (неабавязкова)',
       'tut_badge_auth': 'Аўтарызацыя',
       'tut_badge_dashboard': 'Галоўная',
       'tut_badge_geofence': 'Геазона',

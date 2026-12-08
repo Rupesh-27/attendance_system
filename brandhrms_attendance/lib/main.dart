@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'config/backend_config.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/api_service.dart';
 import 'services/avatar_service.dart';
@@ -11,6 +12,7 @@ import 'widgets/tutorial_overlay.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BackendConfig.instance.init();
   await LanguageService.instance.init();
   await AvatarService.instance.init();
   runApp(const BrandHrmsApp());
@@ -166,8 +168,25 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     if (TutorialController.instance.isActive) {
       TutorialController.instance.onLoginFillCredentials = _fillTutorialCredentials;
-    } else {
+    } else if (BackendConfig.instance.allowsPasswordRemember) {
       _loadSavedCredentials();
+    }
+  }
+
+  Future<void> _onModeSelected(BackendMode nextMode) async {
+    if (BackendConfig.instance.mode == nextMode || isLoading) return;
+    await BackendConfig.instance.setMode(
+      nextMode,
+      onBeforeSwitch: () => ApiService.clearAllSessionState(),
+    );
+    if (!mounted) return;
+    employeeIdController.clear();
+    passwordController.clear();
+    setState(() {
+      rememberMe = false;
+    });
+    if (nextMode == BackendMode.standalone) {
+      await _loadSavedCredentials();
     }
   }
 
@@ -221,33 +240,40 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => isLoading = true);
 
-    // One Device, One Login restriction is disabled:
-    // send device metadata with force=true so server can auto-checkout if logging in from another phone
-    final device = await DeviceService.getDeviceDetails();
-    final result = await ApiService.login(
-      identifier,
-      password,
-      force: true,
-      deviceId: device['device_id'],
-      deviceModel: device['device_model'],
-    );
+    Map<String, dynamic> result;
+    if (BackendConfig.instance.isBrandHrms) {
+      result = await ApiService.login(identifier, password, force: false);
+    } else {
+      // One Device, One Login restriction is disabled:
+      // send device metadata with force=true so server can auto-checkout if logging in from another phone
+      final device = await DeviceService.getDeviceDetails();
+      result = await ApiService.login(
+        identifier,
+        password,
+        force: true,
+        deviceId: device['device_id'],
+        deviceModel: device['device_model'],
+      );
+    }
 
     if (!mounted) return;
     setState(() => isLoading = false);
 
     if (result['success'] == true) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        if (rememberMe) {
-          await prefs.setBool(_prefRememberMe, true);
-          await prefs.setString(_prefSavedIdentifier, identifier);
-          await prefs.setString(_prefSavedPassword, password);
-        } else {
-          await prefs.remove(_prefRememberMe);
-          await prefs.remove(_prefSavedIdentifier);
-          await prefs.remove(_prefSavedPassword);
-        }
-      } catch (_) {}
+      if (BackendConfig.instance.allowsPasswordRemember) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (rememberMe) {
+            await prefs.setBool(_prefRememberMe, true);
+            await prefs.setString(_prefSavedIdentifier, identifier);
+            await prefs.setString(_prefSavedPassword, password);
+          } else {
+            await prefs.remove(_prefRememberMe);
+            await prefs.remove(_prefSavedIdentifier);
+            await prefs.remove(_prefSavedPassword);
+          }
+        } catch (_) {}
+      }
 
       if (!mounted) return;
       DashboardScreen.pickNewQuote();
@@ -390,7 +416,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: const TextStyle(fontSize: 16, color: Colors.grey),
               ),
 
-              const SizedBox(height: 40),
+              const SizedBox(height: 28),
+
+              if (BackendConfig.instance.showLoginModeToggle &&
+                  !TutorialController.instance.isActive) ...[
+                _buildBackendModeToggle(),
+                const SizedBox(height: 18),
+              ],
 
               Container(
                 key: TutorialController.instance.isActive
@@ -433,44 +465,45 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              const SizedBox(height: 12),
-
-              Row(
-                children: [
-                  SizedBox(
-                    height: 24,
-                    width: 24,
-                    child: Checkbox(
-                      value: rememberMe,
-                      activeColor: Theme.of(context).colorScheme.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
+              if (BackendConfig.instance.allowsPasswordRemember) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    SizedBox(
+                      height: 24,
+                      width: 24,
+                      child: Checkbox(
+                        value: rememberMe,
+                        activeColor: Theme.of(context).colorScheme.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        onChanged: (val) {
+                          setState(() {
+                            rememberMe = val ?? false;
+                          });
+                        },
                       ),
-                      onChanged: (val) {
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () {
                         setState(() {
-                          rememberMe = val ?? false;
+                          rememberMe = !rememberMe;
                         });
                       },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        rememberMe = !rememberMe;
-                      });
-                    },
-                    child: Text(
-                      tr('remember_me'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF374151),
-                        fontWeight: FontWeight.w500,
+                      child: Text(
+                        tr('remember_me'),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF374151),
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
 
               const SizedBox(height: 24),
 
@@ -496,6 +529,69 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBackendModeToggle() {
+    final isSandbox = BackendConfig.instance.isBrandHrms;
+    const primary = Color(0xFF0F9D8A);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE2E8F0),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: () => _onModeSelected(BackendMode.standalone),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: !isSandbox ? primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  tr('mode_standalone'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: !isSandbox ? Colors.white : const Color(0xFF334155),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: GestureDetector(
+              onTap: () => _onModeSelected(BackendMode.brandhrms),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: isSandbox ? primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  tr('mode_brandhrms_sandbox'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: isSandbox ? Colors.white : const Color(0xFF334155),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/backend_config.dart';
 import '../services/api_service.dart';
 import '../services/language_service.dart';
 import '../services/tutorial_controller.dart';
@@ -51,7 +52,12 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
     if (TutorialController.instance.isActive) {
       TutorialController.instance.onLeaveSelectTab = _selectTabForTutorial;
     }
-    refreshData();
+    if (!BackendConfig.instance.isBrandHrms ||
+        TutorialController.instance.isActive) {
+      refreshData();
+    } else {
+      _isLoading = false;
+    }
   }
 
   void _selectTabForTutorial(int tabIndex) {
@@ -1782,8 +1788,11 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
     );
 
     if (confirmed == true) {
-      final success = await ApiService.cancelLeaveApplication(app.id);
-      if (success) {
+      final result = await ApiService.cancelLeaveApplicationWithResult(
+        app.id,
+        isPending: isPending,
+      );
+      if (result['success'] == true) {
         refreshData();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1796,10 +1805,15 @@ class LeaveManagementScreenState extends State<LeaveManagementScreen> {
           );
         }
       } else {
+        final serverMsg = result['message']?.toString();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(tr('cancellation_failed')),
+              content: Text(
+                (serverMsg != null && serverMsg.isNotEmpty)
+                    ? serverMsg
+                    : tr('cancellation_failed'),
+              ),
               backgroundColor: const Color(0xFFEF4444),
             ),
           );
@@ -1847,7 +1861,8 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
   bool _isHalfDay = false;
   String _halfDaySession = 'FIRST_HALF';
   final TextEditingController _reasonController = TextEditingController();
-  final String _applyingTo = 'Mathumitha';
+  String _applyingTo = 'Mathumitha';
+  String _applyingToDisplay = 'Mathumitha';
   final List<String> _ccList = [];
   PlatformFile? _attachedFile;
   int _attachedFileSize = 0;
@@ -1988,6 +2003,18 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
       _reasonController.text = widget.initialReason!.trim();
     }
     _reasonController.addListener(_onReasonChanged);
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      _applyingTo = '';
+      _applyingToDisplay = tr('hrms_reporting_manager');
+      ApiService.getReportingManagerBrandHrms().then((mgr) {
+        if (!mounted || mgr == null) return;
+        setState(() {
+          _applyingTo = mgr['id'] ?? '';
+          _applyingToDisplay = mgr['name'] ?? tr('hrms_reporting_manager');
+        });
+      });
+    }
   }
 
   void _onReasonChanged() {
@@ -2049,12 +2076,14 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
       return;
     }
 
-    if (_isCasualLeave && _calculatedDays > 1.0) {
+    final isBrandHrms =
+        !TutorialController.instance.isActive && BackendConfig.instance.isBrandHrms;
+    if (!isBrandHrms && _isCasualLeave && _calculatedDays > 1.0) {
       setState(() => _errorMessage = tr('error_cl_max_1_day'));
       return;
     }
 
-    if (_isAttachmentMandatory && _attachedFile == null) {
+    if (!isBrandHrms && _isAttachmentMandatory && _attachedFile == null) {
       setState(() => _errorMessage = tr('error_sl_attachment_required'));
       return;
     }
@@ -2072,7 +2101,7 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
     });
 
     String? attachmentUrl;
-    if (_attachedFile != null) {
+    if (!isBrandHrms && _attachedFile != null) {
       final uploadResult = await ApiService.uploadAttachment(_attachedFile!);
       if (uploadResult['success'] != true) {
         if (mounted) {
@@ -2088,8 +2117,14 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
       attachmentUrl = uploadResult['url'] as String?;
     }
 
+    final selectedType = widget.leaveTypes.cast<LeaveType?>().firstWhere(
+          (lt) => lt?.id == _selectedTypeId,
+          orElse: () => null,
+        );
+
     final result = await ApiService.applyLeave(
       leaveTypeId: _selectedTypeId!,
+      leaveTypeName: selectedType?.name,
       startDate: _formatDateIso(_startDate),
       endDate: _formatDateIso(_endDate),
       isHalfDay: _isHalfDay,
@@ -2098,6 +2133,7 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
       applyingTo: _applyingTo,
       cc: _ccList.isNotEmpty ? _ccList.join(', ') : null,
       attachmentUrl: attachmentUrl,
+      attachmentFile: isBrandHrms ? _attachedFile : null,
     );
 
     if (mounted) {
@@ -2198,9 +2234,11 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
-                              child: const Text(
-                                'M',
-                                style: TextStyle(
+                              child: Text(
+                                _applyingToDisplay.isNotEmpty
+                                    ? _applyingToDisplay[0].toUpperCase()
+                                    : 'R',
+                                style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF0284C7),
@@ -2208,10 +2246,12 @@ class ApplyLeaveBottomSheetState extends State<ApplyLeaveBottomSheet> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Mathumitha',
-                                style: TextStyle(
+                                _applyingToDisplay,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: Color(0xFF1E293B),

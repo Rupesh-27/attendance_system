@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../config/backend_config.dart';
 import '../services/api_service.dart';
 import '../services/geocoding_service.dart';
+import '../services/hrms_backend.dart';
 import '../services/language_service.dart';
 import '../services/tutorial_controller.dart';
 
@@ -31,6 +33,12 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   List<AttendanceRecord> _ledgerRecords = [];
   bool _isLedgerLoading = false;
 
+  // BrandHRMS Sandbox monthly calendar, live holidays, and day shortfall data
+  Map<String, HrmsMonthlyDayStatus> _hrmsMonthlyMap = {};
+  Map<String, String> _hrmsHolidayNames = {};
+  HrmsDailyAttendance? _hrmsSelectedDayAtt;
+  HrmsShortfallInfo? _hrmsSelectedDayShortfall;
+
   void fetchHistory() {
     _fetchHistory();
     if (_selectedViewIndex == 1) {
@@ -46,7 +54,12 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     _selectedDay = DateTime(now.year, now.month, now.day);
     _ledgerMonth = DateTime(now.year, now.month, 1);
     _selectedViewIndex = 0; // Calendar displayed by default
-    _fetchHistory();
+    if (!BackendConfig.instance.isBrandHrms ||
+        TutorialController.instance.isActive) {
+      _fetchHistory();
+    } else {
+      _isLoading = false;
+    }
   }
 
   Future<void> _fetchLedgerHistory() async {
@@ -159,6 +172,11 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
       return;
     }
 
+    if (BackendConfig.instance.isBrandHrms) {
+      await _fetchHrmsHistory();
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
@@ -186,6 +204,80 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _fetchHrmsHistory() async {
+    setState(() => _isLoading = true);
+    try {
+      final results = await Future.wait([
+        HrmsBackend.instance.getMonthlyAttendance(
+          _currentMonth.month,
+          _currentMonth.year,
+        ),
+        HrmsBackend.instance.getAllHolidays(),
+      ]);
+
+      final monthlyMap = results[0] as Map<String, HrmsMonthlyDayStatus>;
+      final holidays = results[1] as List<HrmsHoliday>;
+      final holidayMap = <String, String>{};
+      for (final h in holidays) {
+        if (h.date.isNotEmpty) {
+          holidayMap[h.date] = h.name;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _hrmsMonthlyMap = monthlyMap;
+        _hrmsHolidayNames = holidayMap;
+        _records = const [];
+        _isLoading = false;
+      });
+      await _fetchHrmsSelectedDayDetails(_selectedDay);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _fetchHrmsSelectedDayDetails(DateTime day) async {
+    final dateKey =
+        '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    final now = DateTime.now();
+    final isToday = day.year == now.year &&
+        day.month == now.month &&
+        day.day == now.day;
+    try {
+      final results = await Future.wait([
+        HrmsBackend.instance.getDayAttendance(dateKey),
+        HrmsBackend.instance.getAttendanceShortfall(dateKey),
+        if (isToday) HrmsBackend.instance.fetchDashboardSummary(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _hrmsSelectedDayAtt = results[0] as HrmsDailyAttendance?;
+        _hrmsSelectedDayShortfall = results[1] as HrmsShortfallInfo?;
+      });
+    } catch (_) {}
+  }
+
+  String _formatHrmsPunchTime(String raw, DateTime day) {
+    final s = raw.trim();
+    if (s.isEmpty) return '';
+    final parsedIso = DateTime.tryParse(s);
+    if (parsedIso != null) {
+      return _formatTime(parsedIso);
+    }
+    final match = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$').firstMatch(s);
+    if (match != null) {
+      final h = int.tryParse(match.group(1) ?? '');
+      final m = int.tryParse(match.group(2) ?? '');
+      if (h != null && m != null && h >= 0 && h < 24 && m >= 0 && m < 60) {
+        return _formatTime(DateTime(day.year, day.month, day.day, h, m));
+      }
+    }
+    return s;
   }
 
   void _previousMonth() {
@@ -274,6 +366,12 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
 
     final dateKey =
         '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      return _getHrmsDayStatus(date, targetDate, today, dateKey);
+    }
+
     final holidayName = _govtHolidays[dateKey];
     final isWeekend = date.weekday == DateTime.saturday ||
         date.weekday == DateTime.sunday;
@@ -339,6 +437,126 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
         'holidayName': holidayName,
         'isWeekend': false,
         'totalWorkSec': totalWorkSec,
+      };
+    }
+
+    if (holidayName != null) {
+      return {
+        'status': 'HOLIDAY',
+        'label': tr('label_holiday'),
+        'holidayName': holidayName,
+        'color': const Color(0xFF4338CA),
+        'bgColor': const Color(0xFFEEF2FF),
+        'borderColor': const Color(0xFFC7D2FE),
+        'icon': Icons.ac_unit,
+        'sessions': <AttendanceRecord>[],
+        'isWeekend': isWeekend,
+      };
+    }
+
+    if (isWeekend) {
+      return {
+        'status': 'WEEK_OFF',
+        'label': tr('label_week_off'),
+        'color': const Color(0xFF475569),
+        'bgColor': const Color(0xFFF1F5F9),
+        'borderColor': const Color(0xFFCFD8DC),
+        'icon': Icons.local_cafe_outlined,
+        'sessions': <AttendanceRecord>[],
+        'isWeekend': true,
+      };
+    }
+
+    if (targetDate.isBefore(today)) {
+      return {
+        'status': 'ABSENT',
+        'label': tr('label_absent'),
+        'color': const Color(0xFFDC2626),
+        'bgColor': const Color(0xFFFEF2F2),
+        'borderColor': const Color(0xFFFECACA),
+        'icon': Icons.cancel_outlined,
+        'sessions': <AttendanceRecord>[],
+      };
+    }
+
+    return {
+      'status': 'UPCOMING',
+      'label': '',
+      'color': Colors.grey,
+      'bgColor': Colors.white,
+      'borderColor': const Color(0xFFE2E8F0),
+      'icon': null,
+      'sessions': <AttendanceRecord>[],
+    };
+  }
+
+  Map<String, dynamic> _getHrmsDayStatus(
+    DateTime date,
+    DateTime targetDate,
+    DateTime today,
+    String dateKey,
+  ) {
+    final holidayName = _hrmsHolidayNames[dateKey];
+    final isWeekend =
+        date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+    final entry = _hrmsMonthlyMap[dateKey];
+
+    if (entry != null) {
+      final code = entry.statusCode.trim().toUpperCase();
+      final raw = entry.rawStatus.trim();
+      final rawLower = raw.toLowerCase();
+
+      if (code == 'P') {
+        return {
+          'status': isWeekend ? 'PRESENT_WEEK_OFF' : 'PRESENT',
+          'label': tr('label_present'),
+          'subLabel': isWeekend ? tr('wo_worked') : null,
+          'color': const Color(0xFF16A34A),
+          'bgColor': const Color(0xFFF0FDF4),
+          'borderColor': const Color(0xFF86EFAC),
+          'icon': Icons.business,
+          'sessions': <AttendanceRecord>[],
+          'holidayName': holidayName,
+          'isWeekend': isWeekend,
+        };
+      }
+      if (code == 'A') {
+        return {
+          'status': 'ABSENT',
+          'label': tr('label_absent'),
+          'color': const Color(0xFFDC2626),
+          'bgColor': const Color(0xFFFEF2F2),
+          'borderColor': const Color(0xFFFECACA),
+          'icon': Icons.cancel_outlined,
+          'sessions': <AttendanceRecord>[],
+          'holidayName': holidayName,
+        };
+      }
+      if (code == 'O') {
+        final isHol = holidayName != null || rawLower.contains('holiday');
+        return {
+          'status': isHol ? 'HOLIDAY' : 'WEEK_OFF',
+          'label': isHol ? tr('label_holiday') : tr('label_week_off'),
+          'holidayName': holidayName ?? (isHol ? raw : null),
+          'color': isHol ? const Color(0xFF4338CA) : const Color(0xFF475569),
+          'bgColor': isHol ? const Color(0xFFEEF2FF) : const Color(0xFFF1F5F9),
+          'borderColor':
+              isHol ? const Color(0xFFC7D2FE) : const Color(0xFFCFD8DC),
+          'icon': isHol ? Icons.ac_unit : Icons.local_cafe_outlined,
+          'sessions': <AttendanceRecord>[],
+          'isWeekend': isWeekend,
+        };
+      }
+      // Neutral fallback for any additional status code (e.g. Leave / Half Day)
+      return {
+        'status': code.isNotEmpty ? code : 'OTHER',
+        'label': raw.isNotEmpty ? raw : code,
+        'color': const Color(0xFF0284C7),
+        'bgColor': const Color(0xFFE0F2FE),
+        'borderColor': const Color(0xFF7DD3FC),
+        'icon': Icons.event_note,
+        'sessions': <AttendanceRecord>[],
+        'holidayName': holidayName,
       };
     }
 
@@ -1348,6 +1566,10 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
         setState(() {
           _selectedDay = date;
         });
+        if (!TutorialController.instance.isActive &&
+            BackendConfig.instance.isBrandHrms) {
+          _fetchHrmsSelectedDayDetails(date);
+        }
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
@@ -1438,6 +1660,48 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     String? lastCheckOutLoc;
     int totalDurationSec = 0;
     bool isCarriedOverShift = false;
+
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      final now = DateTime.now();
+      final isToday = _selectedDay.year == now.year &&
+          _selectedDay.month == now.month &&
+          _selectedDay.day == now.day;
+      final dayAtt = _hrmsSelectedDayAtt;
+      final summary = isToday ? HrmsBackend.instance.latestSummary : null;
+
+      if (dayAtt != null) {
+        officeName = dayAtt.location.isNotEmpty
+            ? dayAtt.location
+            : dayAtt.shiftName;
+        totalDurationSec = parseHrmsDurationSeconds(dayAtt.totalWorkHrs);
+        if (totalDurationSec == 0) {
+          totalDurationSec = parseHrmsDurationSeconds(dayAtt.actualWorkHrs);
+        }
+      } else if (summary != null) {
+        officeName = summary.companyName.isNotEmpty
+            ? summary.companyName
+            : summary.shiftName;
+      }
+
+      if (totalDurationSec == 0 && summary != null) {
+        totalDurationSec = parseHrmsDurationSeconds(summary.totalWorkHrs);
+      }
+
+      final rawIn = (dayAtt != null && dayAtt.firstIn.isNotEmpty)
+          ? dayAtt.firstIn
+          : (summary?.firstIn ?? '');
+      final rawOut = (dayAtt != null && dayAtt.lastOut.isNotEmpty)
+          ? dayAtt.lastOut
+          : (summary?.lastOut ?? '');
+
+      if (rawIn.isNotEmpty) {
+        firstCheckIn = _formatHrmsPunchTime(rawIn, _selectedDay);
+      }
+      if (rawOut.isNotEmpty) {
+        lastCheckOut = _formatHrmsPunchTime(rawOut, _selectedDay);
+      }
+    }
 
     if (daySessions.isNotEmpty) {
       final earliest = daySessions.last;
@@ -1647,7 +1911,11 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
             ),
           ],
 
-          if (status == 'SHORTFALL') ...[
+          if ((status == 'SHORTFALL' && !BackendConfig.instance.isBrandHrms) ||
+              (!TutorialController.instance.isActive &&
+                  BackendConfig.instance.isBrandHrms &&
+                  _hrmsSelectedDayShortfall != null &&
+                  _hrmsSelectedDayShortfall!.shortfalls.isNotEmpty)) ...[
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
@@ -1663,7 +1931,9 @@ class AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${tr('shortfall_notice')} • ${tr('short_by')} ${_formatWorkHours((28800 - totalDurationSec) ~/ 3600, ((28800 - totalDurationSec) % 3600) ~/ 60)}',
+                      BackendConfig.instance.isBrandHrms
+                          ? '${tr('shortfall_notice')} (${_hrmsSelectedDayShortfall!.shortfalls.length})'
+                          : '${tr('shortfall_notice')} • ${tr('short_by')} ${_formatWorkHours((28800 - totalDurationSec) ~/ 3600, ((28800 - totalDurationSec) % 3600) ~/ 60)}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,

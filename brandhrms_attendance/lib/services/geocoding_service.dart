@@ -63,6 +63,34 @@ class GeocodingService {
     return '';
   }
 
+  /// Resolves `{city, area, country}` for BrandHRMS `/attendance/webSignIn`.
+  static Future<Map<String, String>> getAddressComponents(
+    double latitude,
+    double longitude,
+  ) async {
+    try {
+      final List<Placemark> placemarks = await placemarkFromCoordinates(
+        latitude,
+        longitude,
+      ).timeout(const Duration(seconds: 4), onTimeout: () => <Placemark>[]);
+
+      if (placemarks.isNotEmpty) {
+        final p = placemarks.first;
+        final city = (p.locality ?? '').trim().isNotEmpty
+            ? p.locality!.trim()
+            : (p.subAdministrativeArea ?? '').trim();
+        final area = (p.subLocality ?? '').trim().isNotEmpty
+            ? p.subLocality!.trim()
+            : (p.street ?? '').trim();
+        final country = (p.country ?? '').trim();
+        return {'city': city, 'area': area, 'country': country};
+      }
+    } catch (e) {
+      debugPrint('GeocodingService.getAddressComponents error: $e');
+    }
+    return const {'city': '', 'area': '', 'country': ''};
+  }
+
   /// Formats any address into City, District, State, and Country
   static String formatCityDistrictStateCountry(String rawAddress) {
     if (rawAddress.trim().isEmpty) return '';

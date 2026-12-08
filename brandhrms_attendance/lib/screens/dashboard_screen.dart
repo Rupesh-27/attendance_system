@@ -3,16 +3,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../config/backend_config.dart';
 import '../services/api_service.dart';
 import '../services/geocoding_service.dart';
+import '../services/hrms_backend.dart';
 import '../services/location_monitor_service.dart';
 import '../services/tutorial_controller.dart';
 import 'attendance_history_screen.dart';
 import 'leave_management_screen.dart';
+import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import '../services/language_service.dart';
 import '../main.dart';
 import '../widgets/help_bot_sheet.dart';
+import '../widgets/hrms_notice_dialog.dart';
 import '../widgets/voice_leave_top_overlay.dart';
 
 class TechQuote {
@@ -365,6 +369,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) async {
     if (TutorialController.instance.isActive) return;
     if (state == AppLifecycleState.resumed) {
+      if (BackendConfig.instance.isBrandHrms) {
+        try {
+          final notifSummary = await HrmsBackend.instance.getNotifications();
+          if (mounted) {
+            setState(() {
+              _unreadNotifications = notifSummary.totalUnreadCount;
+            });
+          }
+        } catch (_) {}
+        return;
+      }
       await LocationMonitorService.instance.refreshPermissionStatus();
       if (_isCheckedIn && ApiService.isLocationAttendanceRequired) {
         LocationMonitorService.instance.forceCheckLocation();
@@ -399,14 +414,21 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           ],
         ),
         content: Text(
-          tr('session_expired_msg'),
+          tr(BackendConfig.instance.isBrandHrms
+              ? 'hrms_session_expired_msg'
+              : 'session_expired_msg'),
           style: const TextStyle(fontSize: 14, color: Color(0xFF475569), height: 1.4),
         ),
         actions: [
           TextButton(
-            onPressed: () {
+            onPressed: () async {
+              final nav = Navigator.of(context);
               Navigator.of(ctx).pop();
-              Navigator.of(context).pushAndRemoveUntil(
+              await ApiService.clearAllSessionState(
+                clearStandaloneToken: !BackendConfig.instance.isBrandHrms,
+              );
+              if (!mounted) return;
+              nav.pushAndRemoveUntil(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),
                 (route) => false,
               );
@@ -433,6 +455,22 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   void _showNotificationsTray() {
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+          )
+          .then((_) {
+            if (mounted) {
+              setState(() {
+                _unreadNotifications =
+                    HrmsBackend.instance.unreadNotificationsCount;
+              });
+            }
+          });
+      return;
+    }
     setState(() {
       _unreadNotifications = 0;
     });
@@ -691,6 +729,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       _syncTutorialMockDashboard();
       return;
     }
+    if (BackendConfig.instance.isBrandHrms) {
+      await _loadBrandHrmsDashboardData();
+      return;
+    }
     setState(() => _isLoading = true);
 
     try {
@@ -867,7 +909,99 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     }
   }
 
+  Future<void> _loadBrandHrmsDashboardData() async {
+    setState(() => _isLoading = true);
+    LocationMonitorService.instance.stopMonitoring();
+    try {
+      final now = DateTime.now();
+      final todayYmd =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final results = await Future.wait([
+        HrmsBackend.instance.fetchDashboardSummary(),
+        HrmsBackend.instance.fetchWorkHours(period: 'month'),
+        HrmsBackend.instance.fetchPendingLeavesCount(),
+        HrmsBackend.instance.getTodayStatus(),
+        HrmsBackend.instance.getNotifications(),
+        HrmsBackend.instance.getDayAttendance(todayYmd),
+      ]);
+
+      final summary = results[0] as HrmsDashboardSummary?;
+      final monthWork = results[1] as HrmsWorkHours?;
+      final todayStatus = results[3] as TodayStatusResult?;
+      final notifs = results[4] as HrmsNotificationsSummary;
+
+      if (!mounted || _isSessionTerminating) return;
+      final monthlySec = (monthWork?.actualMins ?? 0) * 60;
+      final breakSec = (monthWork?.breakMins ?? 0) * 60;
+
+      setState(() {
+        _todaySessions = todayStatus?.todaySessions ?? [];
+        _accumulatedSeconds = todayStatus?.totalWorkSeconds ?? 0;
+        _totalWorkSeconds = todayStatus?.totalWorkSeconds ?? 0;
+        _monthlyAccumulatedSeconds = monthlySec;
+        _monthlyWorkSeconds = monthlySec;
+        _completedBreakSeconds = breakSec;
+        _totalBreakSeconds = breakSec;
+        _isCheckedIn =
+            summary != null && summary.isSignedIn && !summary.isSignedOut;
+        _currentSessionCheckIn = null;
+        _lastCheckOutTime = null;
+        _isCarriedOver = false;
+        _attendanceDay = todayStatus?.attendanceDay ?? '';
+        _isOnLeave = false;
+        _approvedLeave = null;
+        _unreadNotifications = notifs.totalUnreadCount;
+        _isLoading = false;
+      });
+      _syncLocationStatusWithSession();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
   void _syncLocationStatusWithSession() {
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      final summary = HrmsBackend.instance.latestSummary;
+      final company = HrmsBackend.instance.activeCompanyName.isNotEmpty
+          ? HrmsBackend.instance.activeCompanyName
+          : 'BrandHRMS';
+      final shiftText = summary != null && summary.shiftFromTime.isNotEmpty
+          ? '${summary.shiftName} (${summary.shiftFromTime} - ${summary.shiftToTime})'
+          : (summary?.shiftName ?? 'General Shift');
+
+      setState(() {
+        if (summary != null && summary.isSignedIn && !summary.isSignedOut) {
+          _locationStatus = 'Available';
+          _locationStatusBadge = summary.shiftName;
+          _locationStatusSubtext = '$company • $shiftText';
+          _locationStatusColor = const Color(0xFF15803D);
+          _locationStatusBg = const Color(0xFFDCFCE7);
+          _locationStatusBorder = const Color(0xFF86EFAC);
+          _locationStatusIcon = Icons.badge_outlined;
+        } else if (summary != null && summary.isSignedOut) {
+          _locationStatus = 'Checked Out';
+          _locationStatusBadge = 'Completed';
+          _locationStatusSubtext = '$company • $shiftText';
+          _locationStatusColor = const Color(0xFF475569);
+          _locationStatusBg = const Color(0xFFF1F5F9);
+          _locationStatusBorder = const Color(0xFFCBD5E1);
+          _locationStatusIcon = Icons.logout;
+        } else {
+          _locationStatus = 'Not Checked In';
+          _locationStatusBadge = summary?.shiftName ?? 'Shift';
+          _locationStatusSubtext = '$company • $shiftText';
+          _locationStatusColor = const Color(0xFF64748B);
+          _locationStatusBg = const Color(0xFFF1F5F9);
+          _locationStatusBorder = const Color(0xFFCBD5E1);
+          _locationStatusIcon = Icons.schedule_outlined;
+        }
+      });
+      return;
+    }
+
     final office = ApiService.assignedOffice;
     final officeName = office?.name ?? 'Assigned Office';
     final monitor = LocationMonitorService.instance;
@@ -1126,6 +1260,33 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     setState(() => _isSubmittingAttendance = true);
 
     try {
+      if (!TutorialController.instance.isActive &&
+          BackendConfig.instance.isBrandHrms &&
+          _isCheckedIn) {
+        final result = await ApiService.checkOutBrandHrms();
+        if (mounted) {
+          setState(() => _isSubmittingAttendance = false);
+          if (result['success'] == true) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(tr('checked_out_successfully')),
+                backgroundColor: Colors.green,
+              ),
+            );
+            _loadDashboardData();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  result['message']?.toString() ?? 'Check-out failed.',
+                ),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
+        return;
+      }
 
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -1165,29 +1326,50 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         ),
       );
 
-      final address = await GeocodingService.getAddressFromCoordinates(
-        position.latitude,
-        position.longitude,
-        cityDistrictStateCountryOnly: !ApiService.isLocationAttendanceRequired,
-      );
+      final isHrmsCheckIn = !TutorialController.instance.isActive &&
+          BackendConfig.instance.isBrandHrms &&
+          !_isCheckedIn;
 
-      final result = _isCheckedIn
-          ? await ApiService.checkOut(
-              latitude: position.latitude,
-              longitude: position.longitude,
-              accuracyMeters: position.accuracy,
-              address: address,
-            )
-          : await ApiService.checkIn(
-              latitude: position.latitude,
-              longitude: position.longitude,
-              accuracyMeters: position.accuracy,
-              address: address,
-            );
+      Map<String, dynamic> result;
+      if (isHrmsCheckIn) {
+        final comps = await GeocodingService.getAddressComponents(
+          position.latitude,
+          position.longitude,
+        );
+        result = await ApiService.checkInBrandHrms(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          city: comps['city'] ?? '',
+          area: comps['area'] ?? '',
+          country: comps['country'] ?? '',
+        );
+      } else {
+        final address = await GeocodingService.getAddressFromCoordinates(
+          position.latitude,
+          position.longitude,
+          cityDistrictStateCountryOnly: !ApiService.isLocationAttendanceRequired,
+        );
+
+        result = _isCheckedIn
+            ? await ApiService.checkOut(
+                latitude: position.latitude,
+                longitude: position.longitude,
+                accuracyMeters: position.accuracy,
+                address: address,
+              )
+            : await ApiService.checkIn(
+                latitude: position.latitude,
+                longitude: position.longitude,
+                accuracyMeters: position.accuracy,
+                address: address,
+              );
+      }
 
       if (mounted) {
         if (result['success'] == true) {
-          if (!_isCheckedIn) {
+          if (isHrmsCheckIn) {
+            LocationMonitorService.instance.stopMonitoring();
+          } else if (!_isCheckedIn) {
             if (ApiService.isLocationAttendanceRequired) {
               LocationMonitorService.instance.startMonitoring(
                 onForceCheckoutCallback: _showForceCheckoutDialog,
@@ -1298,6 +1480,15 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   double? _micY;
 
   void _openHelpBot(BuildContext context) {
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      showBrandHrmsNoticeDialog(
+        context,
+        message: tr('hrms_ai_voice_notice'),
+        showPortalButton: false,
+      );
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1309,6 +1500,15 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   void _openVoiceOverlay(BuildContext context) {
+    if (!TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms) {
+      showBrandHrmsNoticeDialog(
+        context,
+        message: tr('hrms_ai_voice_notice'),
+        showPortalButton: false,
+      );
+      return;
+    }
     VoiceLeaveTopOverlay.show(
       context,
       onLeaveApplied: () => _leaveKey.currentState?.refreshData(),
@@ -1501,7 +1701,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Widget _buildDashboardPage(BuildContext context) {
     final employeeName = ApiService.currentEmployee?.fullName ?? 'Employee';
-    final officeName = ApiService.assignedOffice?.name ?? tr('brandcrock_office');
+    final isBrandHrms = !TutorialController.instance.isActive &&
+        BackendConfig.instance.isBrandHrms;
+    final officeName = isBrandHrms
+        ? (HrmsBackend.instance.activeCompanyName.isNotEmpty
+            ? HrmsBackend.instance.activeCompanyName
+            : 'BrandHRMS')
+        : (ApiService.assignedOffice?.name ?? tr('brandcrock_office'));
     final quote = DashboardScreen.currentQuote;
 
     return Scaffold(
@@ -1624,6 +1830,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Widget _buildLocationBreachWarningBanner(BuildContext context) {
     final tut = TutorialController.instance;
+    if (!tut.isActive && BackendConfig.instance.isBrandHrms) {
+      return const SizedBox.shrink();
+    }
     final monitor = LocationMonitorService.instance;
     final bool isBreachWarning = tut.isActive
         ? tut.mockBreachWarning
@@ -1974,7 +2183,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                           size: 13, color: Colors.blueGrey.shade400),
                       const SizedBox(width: 4),
                       Text(
-                        ApiService.assignedOffice?.timezone ?? 'Asia/Kolkata',
+                        (!TutorialController.instance.isActive &&
+                                BackendConfig.instance.isBrandHrms)
+                            ? HrmsBackend.instance.activeTimezone
+                            : (ApiService.assignedOffice?.timezone ??
+                                'Asia/Kolkata'),
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
@@ -2332,22 +2545,26 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: _locationStatusBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: _locationStatusBorder,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _locationStatusBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: _locationStatusBorder,
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        tr(_locationStatusBadge),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _locationStatusColor,
+                        child: Text(
+                          tr(_locationStatusBadge),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _locationStatusColor,
+                          ),
                         ),
                       ),
                     ),

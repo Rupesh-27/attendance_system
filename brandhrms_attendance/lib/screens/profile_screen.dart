@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../config/backend_config.dart';
 import '../main.dart';
 import '../services/api_service.dart';
 import '../services/avatar_service.dart';
+import '../services/hrms_backend.dart';
 import '../services/language_service.dart';
 import '../services/tutorial_controller.dart';
 
@@ -513,15 +515,22 @@ class ProfileDetailsScreen extends StatelessWidget {
         final name = (emp != null && emp.fullName.isNotEmpty)
             ? emp.fullName
             : tr('Employee');
-        final code = emp?.employeeCode ?? 'EMP1001';
+        final isBrandHrms = !TutorialController.instance.isActive &&
+            BackendConfig.instance.isBrandHrms;
+        final hrmsSummary = HrmsBackend.instance.latestSummary;
+        final code = emp?.employeeCode ?? (isBrandHrms ? '-' : 'EMP1001');
         final email = (emp?.email != null && emp!.email!.isNotEmpty)
             ? emp.email!
-            : '${code.toLowerCase()}@brandcrock.com';
-        final officeName = (office?.name != null &&
-                office!.name.isNotEmpty &&
-                office.name != 'Assigned Office')
-            ? office.name
-            : tr('assigned_office');
+            : (isBrandHrms ? '-' : '${code.toLowerCase()}@brandcrock.com');
+        final officeName = isBrandHrms
+            ? (HrmsBackend.instance.activeCompanyName.isNotEmpty
+                ? HrmsBackend.instance.activeCompanyName
+                : 'BrandHRMS')
+            : ((office?.name != null &&
+                    office!.name.isNotEmpty &&
+                    office.name != 'Assigned Office')
+                ? office.name
+                : tr('assigned_office'));
         final roleName = tr(emp?.role ?? 'EMPLOYEE');
 
         return Scaffold(
@@ -730,23 +739,45 @@ class ProfileDetailsScreen extends StatelessWidget {
                 // Work Information (Time Zone removed)
                 _sectionCard(
                   title: tr('work_information'),
-                  children: [
-                    _profileItem(
-                      Icons.location_city_outlined,
-                      tr('assigned_office'),
-                      officeName,
-                    ),
-                    _profileItem(
-                      Icons.location_on_outlined,
-                      tr('work_address'),
-                      '131, Lakeview Street, Vinayakarpuram East, Tambaram, Chennai, India',
-                    ),
-                    _profileItem(
-                      Icons.work_outline,
-                      tr('geofence_radius'),
-                      '${LanguageService.formatDecimal(office?.radiusMeters ?? 10, fractionDigits: 0)} ${tr('meters')}',
-                    ),
-                  ],
+                  children: isBrandHrms
+                      ? [
+                          _profileItem(
+                            Icons.location_city_outlined,
+                            tr('hrms_company'),
+                            officeName,
+                          ),
+                          _profileItem(
+                            Icons.apartment_outlined,
+                            tr('hrms_department'),
+                            (hrmsSummary?.department.isNotEmpty == true)
+                                ? hrmsSummary!.department
+                                : '-',
+                          ),
+                          _profileItem(
+                            Icons.work_outline,
+                            tr('hrms_designation'),
+                            (hrmsSummary?.designation.isNotEmpty == true)
+                                ? hrmsSummary!.designation
+                                : '-',
+                          ),
+                        ]
+                      : [
+                          _profileItem(
+                            Icons.location_city_outlined,
+                            tr('assigned_office'),
+                            officeName,
+                          ),
+                          _profileItem(
+                            Icons.location_on_outlined,
+                            tr('work_address'),
+                            '131, Lakeview Street, Vinayakarpuram East, Tambaram, Chennai, India',
+                          ),
+                          _profileItem(
+                            Icons.work_outline,
+                            tr('geofence_radius'),
+                            '${LanguageService.formatDecimal(office?.radiusMeters ?? 10, fractionDigits: 0)} ${tr('meters')}',
+                          ),
+                        ],
                 ),
 
                 const SizedBox(height: 16),
